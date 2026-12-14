@@ -100,6 +100,7 @@ import (
 	_ "pansou/plugin/xiaokupan"
 	_ "pansou/plugin/xiaoyu"
 	_ "pansou/plugin/xiaozhang"
+	_ "pansou/plugin/xkykmovie"
 	_ "pansou/plugin/yingso"
 	_ "pansou/plugin/yulinshufa"
 	_ "pansou/plugin/yunso"
