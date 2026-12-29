@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/ioutil"
@@ -503,12 +504,13 @@ const HTMLTemplate = `<!DOCTYPE html>
 // GyingPlugin 插件结构
 type GyingPlugin struct {
 	*plugin.BaseAsyncPlugin
-	users       sync.Map // 内存缓存：hash -> *User
-	scrapers    sync.Map // cloudscraper实例缓存：hash -> *cloudscraper.Scraper
-	mu          sync.RWMutex
-	searchCache sync.Map // 插件级缓存：关键词->model.PluginSearchResult
-	baseURL     string   // 当前配置的站点地址
-	initialized bool     // 初始化状态标记
+	users         sync.Map // 内存缓存：hash -> *User
+	scrapers      sync.Map // cloudscraper实例缓存：hash -> *cloudscraper.Scraper
+	mu            sync.RWMutex
+	searchCache   sync.Map // 插件级缓存：关键词->model.PluginSearchResult
+	baseURL       string   // 当前配置的站点地址
+	initialized   bool     // 初始化状态标记
+	pendingLogins sync.Map // hash -> *pendingLoginState，等待人工验证码的登录会话
 }
 
 // User 用户数据结构
@@ -589,6 +591,36 @@ type challengeVerifyResponse struct {
 	Success bool   `json:"success"`
 	Msg     string `json:"msg"`
 }
+
+// CaptchaChallenge 站点登录图形验证码：底图 + 需要按顺序点击的字符图。
+// 坐标以 Width x Height 画布逻辑像素为单位，由前端人工点选后回传。
+type CaptchaChallenge struct {
+	Img     string   `json:"img"`
+	Type    string   `json:"type"`
+	TextImg []string `json:"text_img"`
+	Width   int      `json:"width"`
+	Height  int      `json:"height"`
+}
+
+// pendingLoginState 等待人工完成验证码的一次登录会话（仅存内存）。
+type pendingLoginState struct {
+	mu        sync.Mutex
+	hash      string
+	username  string
+	password  string
+	scraper   *cloudscraper.Scraper
+	captcha   *CaptchaChallenge
+	createdAt time.Time
+}
+
+// ErrCaptchaRequired 登录需要人工完成验证码。
+var ErrCaptchaRequired = errors.New("登录需要人工完成验证码")
+
+const (
+	captchaCanvasWidth  = 350
+	captchaCanvasHeight = 200
+	captchaSessionTTL   = 10 * time.Minute
+)
 
 type GyingConfig struct {
 	BaseURL   string    `json:"base_url"`
@@ -1228,6 +1260,10 @@ func (p *GyingPlugin) handleManagePagePOST(c *gin.Context) {
 		p.handleGetConfig(c)
 	case "login":
 		p.handleLogin(c, hash, reqData)
+	case "captcha_refresh":
+		p.handleCaptchaRefresh(c, hash)
+	case "captcha_submit":
+		p.handleCaptchaSubmit(c, hash, reqData)
 	case "logout":
 		p.handleLogout(c, hash)
 	case "update_config":
@@ -1316,47 +1352,67 @@ func (p *GyingPlugin) handleLogin(c *gin.Context, hash string, reqData map[strin
 		return
 	}
 
-	// 执行登录
-	scraper, cookie, err := p.doLogin(username, password)
+	captcha, err := p.startCaptchaLogin(hash, username, password)
 	if err != nil {
 		respondError(c, "登录失败: "+err.Error())
 		return
 	}
-
-	// 保存scraper实例到内存
-	p.scrapers.Store(hash, scraper)
-
-	// 加密密码
-	encryptedPassword, err := p.encryptPassword(password)
-	if err != nil {
-		respondError(c, "加密密码失败: "+err.Error())
-		return
-	}
-
-	// 保存用户
-	user := &User{
-		Hash:              hash,
-		Username:          username,
-		EncryptedPassword: encryptedPassword,
-		Cookie:            cookie,
-		Status:            "active",
-		LoginAt:           time.Now(),
-		ExpireAt:          time.Now().AddDate(0, 4, 0), // 121天
-		LastAccessAt:      time.Now(),
-	}
-
-	if _, exists := p.getUserByHash(hash); !exists {
-		user.CreatedAt = time.Now()
-	}
-
-	if err := p.saveUser(user); err != nil {
-		respondError(c, "保存失败: "+err.Error())
+	if captcha != nil {
+		// 站点要求图形验证码：把验证码数据交给前端人工点选。
+		respondSuccess(c, "请输入图形验证码", gin.H{
+			"captcha_required": true,
+			"captcha":          captcha,
+		})
 		return
 	}
 
 	respondSuccess(c, "登录成功", gin.H{
-		"status":   "active",
-		"username": user.Username,
+		"status":           "active",
+		"username":         username,
+		"captcha_required": false,
+	})
+}
+
+// handleCaptchaRefresh 刷新待完成登录的图形验证码。
+func (p *GyingPlugin) handleCaptchaRefresh(c *gin.Context, hash string) {
+	captcha, err := p.refreshCaptchaLogin(hash)
+	if err != nil {
+		respondError(c, err.Error())
+		return
+	}
+	respondSuccess(c, "已刷新验证码", gin.H{"captcha": captcha})
+}
+
+// handleCaptchaSubmit 接收人工点选的验证码坐标并继续登录。
+func (p *GyingPlugin) handleCaptchaSubmit(c *gin.Context, hash string, reqData map[string]interface{}) {
+	info, _ := reqData["info"].(string)
+	if strings.TrimSpace(info) == "" {
+		respondError(c, "缺少验证码点选信息")
+		return
+	}
+
+	captcha, err := p.submitCaptchaLogin(hash, info)
+	if err != nil {
+		if captcha != nil {
+			respondSuccess(c, err.Error(), gin.H{
+				"captcha_required": true,
+				"captcha":          captcha,
+			})
+			return
+		}
+		respondError(c, err.Error())
+		return
+	}
+
+	user, _ := p.getUserByHash(hash)
+	username := ""
+	if user != nil {
+		username = user.Username
+	}
+	respondSuccess(c, "登录成功", gin.H{
+		"status":           "active",
+		"username":         username,
+		"captcha_required": false,
 	})
 }
 
@@ -1370,6 +1426,12 @@ func (p *GyingPlugin) handleLogout(c *gin.Context, hash string) {
 
 	user.Cookie = ""
 	user.Status = "pending"
+	if val, ok := p.pendingLogins.Load(hash); ok {
+		if st, ok := val.(*pendingLoginState); ok && st != nil {
+			st.clear()
+		}
+		p.pendingLogins.Delete(hash)
+	}
 
 	if err := p.saveUser(user); err != nil {
 		respondError(c, "退出失败")
@@ -2129,14 +2191,32 @@ func parseCookieString(cookieStr string) map[string]string {
 //
 // 返回: (*cloudscraper.Scraper, cookie字符串, error)
 func (p *GyingPlugin) doLogin(username, password string) (*cloudscraper.Scraper, string, error) {
-	if DebugLog {
-		fmt.Printf("[Gying] ========== 开始登录 ==========\n")
-		fmt.Printf("[Gying] 用户名: %s\n", username)
-		fmt.Printf("[Gying] 密码长度: %d\n", len(password))
+	scraper, err := p.prepareLoginSession()
+	if err != nil {
+		return nil, "", err
 	}
 
-	// 创建cloudscraper实例（每个用户独立的实例）
-	// 关键配置：禁用403自动刷新,防止cookie被清空
+	resp, codeValue, err := p.submitLoginForm(scraper, username, password, "")
+	if err != nil {
+		return nil, "", err
+	}
+	if codeValue != http.StatusOK {
+		msg, _ := resp["msg"].(string)
+		if isCaptchaRequiredResponse(resp, msg) {
+			return nil, "", fmt.Errorf("%w: %s", ErrCaptchaRequired, msg)
+		}
+		return nil, "", fmt.Errorf("登录失败: code=%d, 响应=%s", codeValue, mustJSON(resp))
+	}
+
+	cookieStr, err := p.completeLogin(scraper)
+	if err != nil {
+		return nil, "", err
+	}
+	return scraper, cookieStr, nil
+}
+
+// prepareLoginSession 创建 scraper 并完成第一层（PoW 挑战）访问，拿到登录页会话。
+func (p *GyingPlugin) prepareLoginSession() (*cloudscraper.Scraper, error) {
 	scraper, err := cloudscraper.New(
 		cloudscraper.WithSessionConfig(
 			false,            // refreshOn403 = false，禁用403时自动刷新（重要！）
@@ -2145,102 +2225,60 @@ func (p *GyingPlugin) doLogin(username, password string) (*cloudscraper.Scraper,
 		),
 	)
 	if err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying] 创建cloudscraper失败: %v\n", err)
-		}
-		return nil, "", fmt.Errorf("创建cloudscraper失败: %w", err)
+		return nil, fmt.Errorf("创建cloudscraper失败: %w", err)
 	}
 	if err := p.applyProxyToScraper(scraper); err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying] 应用代理失败: %v\n", err)
-		}
-		return nil, "", fmt.Errorf("应用代理失败: %w", err)
+		return nil, fmt.Errorf("应用代理失败: %w", err)
 	}
 
-	if DebugLog {
-		fmt.Printf("[Gying] cloudscraper创建成功（已禁用403自动刷新）\n")
-	}
-
-	// 创建cookieMap用于收集所有cookies
-	cookieMap := make(map[string]string)
-
-	// ========== 步骤1: GET登录页 (获取初始PHPSESSID) ==========
 	loginPageURL := p.getLoginPageURL()
-	if DebugLog {
-		fmt.Printf("[Gying] 步骤1: 访问登录页面: %s\n", loginPageURL)
-	}
-
 	_, statusCode, headers, err := p.requestWithChallengeRetry(scraper, http.MethodGet, loginPageURL, "", "")
-
 	if err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying] 访问登录页面失败: %v\n", err)
-		}
-		return nil, "", fmt.Errorf("访问登录页面失败: %w", err)
+		return nil, fmt.Errorf("访问登录页面失败: %w", err)
 	}
-
-	if DebugLog {
-		fmt.Printf("[Gying] 登录页面状态码: %d\n", statusCode)
-	}
-
 	if statusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("访问登录页面失败: HTTP %d", statusCode)
+		return nil, fmt.Errorf("访问登录页面失败: HTTP %d", statusCode)
 	}
-	// 从登录页响应中收集cookies
-	collectSetCookies(headers, cookieMap)
-	logSetCookiesForDebug(headers, "[Gying]   登录页Cookie: %s=%s\n", 20)
+	if DebugLog {
+		logSetCookiesForDebug(headers, "[Gying]   登录页Cookie: %s=%s\n", 20)
+	}
+	return scraper, nil
+}
 
-	// ========== 步骤2: POST登录 (获取认证cookies) ==========
+// submitLoginForm 提交登录表单。captchaCode 为图形验证码点击信息（info 字符串），首次尝试传空。
+// 返回站点响应 JSON 与 code 字段。
+func (p *GyingPlugin) submitLoginForm(scraper *cloudscraper.Scraper, username, password, captchaCode string) (map[string]interface{}, int, error) {
 	loginURL := p.getLoginAPIURL()
-	postData := fmt.Sprintf("code=&siteid=1&dosubmit=1&cookietime=10506240&username=%s&password=%s",
-		url.QueryEscape(username),
-		url.QueryEscape(password))
+	form := url.Values{}
+	form.Set("code", captchaCode)
+	form.Set("siteid", "1")
+	form.Set("dosubmit", "1")
+	form.Set("cookietime", "10506240")
+	form.Set("username", username)
+	form.Set("password", password)
+	postData := form.Encode()
 
 	if DebugLog {
-		fmt.Printf("[Gying] 步骤2: POST登录\n")
-		fmt.Printf("[Gying] 登录URL: %s\n", loginURL)
-		fmt.Printf("[Gying] POST数据: code=&siteid=1&dosubmit=1&cookietime=10506240&username=%s&password=<len:%d>\n",
-			url.QueryEscape(username), len(password))
+		fmt.Printf("[Gying] 登录POST: url=%s user=%s passwordLen=%d captchaLen=%d\n",
+			loginURL, username, len(password), len(captchaCode))
 	}
 
 	body, statusCode, headers, err := p.requestWithChallengeRetry(scraper, http.MethodPost, loginURL, "application/x-www-form-urlencoded", postData)
 	if err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying] 登录POST请求失败: %v\n", err)
-		}
-		return nil, "", fmt.Errorf("登录POST请求失败: %w", err)
+		return nil, 0, fmt.Errorf("登录POST请求失败: %w", err)
 	}
-	// 从POST登录响应中收集cookies
-	collectSetCookies(headers, cookieMap)
-	logSetCookiesForDebug(headers, "[Gying]   POST登录Cookie: %s=%s\n", 20)
-
 	if DebugLog {
-		fmt.Printf("[Gying] 响应状态码: %d\n", statusCode)
-	}
-
-	// 读取响应
-	if DebugLog {
-		fmt.Printf("[Gying] 响应内容: %s\n", string(body))
+		logSetCookiesForDebug(headers, "[Gying]   POST登录Cookie: %s=%s\n", 20)
+		fmt.Printf("[Gying] 登录POST响应: status=%d body=%s\n", statusCode, truncateForLog(string(body), 400))
 	}
 
 	var loginResp map[string]interface{}
 	if err := json.Unmarshal(body, &loginResp); err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying] JSON解析失败: %v\n", err)
-		}
-		return nil, "", fmt.Errorf("JSON解析失败: %w, 响应内容: %s", err, string(body))
+		return nil, 0, fmt.Errorf("JSON解析失败: %w, 响应内容: %s", err, truncateForLog(string(body), 300))
 	}
 
-	if DebugLog {
-		fmt.Printf("[Gying] 解析后的响应: %+v\n", loginResp)
-		fmt.Printf("[Gying] code字段类型: %T, 值: %v\n", loginResp["code"], loginResp["code"])
-	}
-
-	// 检查登录结果（兼容多种类型：int、float64、json.Number、string）
 	var codeValue int
-	codeInterface := loginResp["code"]
-
-	switch v := codeInterface.(type) {
+	switch v := loginResp["code"].(type) {
 	case int:
 		codeValue = v
 	case float64:
@@ -2248,65 +2286,291 @@ func (p *GyingPlugin) doLogin(username, password string) (*cloudscraper.Scraper,
 	case int64:
 		codeValue = int(v)
 	default:
-		// 尝试转换为字符串再解析
-		codeStr := fmt.Sprintf("%v", codeInterface)
-		parsed, err := strconv.Atoi(codeStr)
+		parsed, err := strconv.Atoi(fmt.Sprintf("%v", loginResp["code"]))
 		if err != nil {
-			if DebugLog {
-				fmt.Printf("[Gying] 无法解析code字段: %T, 值: %v, 错误: %v\n", codeInterface, codeInterface, err)
-			}
-			return nil, "", fmt.Errorf("无法解析code字段，类型: %T, 值: %v", codeInterface, codeInterface)
+			return loginResp, 0, fmt.Errorf("无法解析code字段，值: %v", loginResp["code"])
 		}
 		codeValue = parsed
 	}
+	return loginResp, codeValue, nil
+}
 
-	if DebugLog {
-		fmt.Printf("[Gying] 解析后的code值: %d\n", codeValue)
+// completeLogin 登录成功后的收尾：访问详情页触发防爬 cookie，并导出 cookie 快照。
+func (p *GyingPlugin) completeLogin(scraper *cloudscraper.Scraper) (string, error) {
+	if _, _, _, err := p.requestWithChallengeRetry(scraper, http.MethodGet, p.getWarmupDetailURL(), "", ""); err != nil && DebugLog {
+		fmt.Printf("[Gying] 登录后预热详情页失败（继续）: %v\n", err)
 	}
-
-	if codeValue != 200 {
-		if DebugLog {
-			fmt.Printf("[Gying] 登录失败: code=%d (期望200)\n", codeValue)
-		}
-		return nil, "", fmt.Errorf("登录失败: code=%d, 响应=%s", codeValue, string(body))
-	}
-
-	// ========== 步骤3: GET详情页 (触发防爬cookies如vrg_sc、vrg_go等) ==========
-	if DebugLog {
-		fmt.Printf("[Gying] 步骤3: GET详情页收集完整Cookie\n")
-	}
-
-	_, warmupStatus, warmupHeaders, err := p.requestWithChallengeRetry(scraper, http.MethodGet, p.getWarmupDetailURL(), "", "")
-	if err == nil {
-		if DebugLog {
-			fmt.Printf("[Gying] 详情页状态码: %d\n", warmupStatus)
-		}
-		// 从详情页响应中收集cookies
-		collectSetCookies(warmupHeaders, cookieMap)
-		logSetCookiesForDebug(warmupHeaders, "[Gying]   详情页Cookie: %s=%s\n", 30)
-	}
-
-	// 构建cookie字符串
 	cookieStr, err := p.exportCookies(scraper, p.getBaseURL())
 	if err != nil {
-		return nil, "", fmt.Errorf("导出cookie失败: %w", err)
+		return "", fmt.Errorf("导出cookie失败: %w", err)
 	}
-	cookieMap = parseCookieString(cookieStr)
-
 	if DebugLog {
-		fmt.Printf("[Gying] ✅ 登录成功！提取到 %d 个Cookie\n", len(cookieMap))
-		fmt.Printf("[Gying] Cookie字符串长度: %d\n", len(cookieStr))
-		for name, value := range cookieMap {
-			displayValue := value
-			if len(displayValue) > 30 {
-				displayValue = displayValue[:30] + "..."
-			}
-			fmt.Printf("[Gying]   %s=%s (len:%d)\n", name, displayValue, len(value))
+		fmt.Printf("[Gying] ✅ 登录成功！Cookie 数量: %d，长度: %d\n", len(parseCookieString(cookieStr)), len(cookieStr))
+	}
+	return cookieStr, nil
+}
+
+func isCaptchaRequiredResponse(resp map[string]interface{}, msg string) bool {
+	if strings.Contains(msg, "验证码") {
+		return true
+	}
+	_, hasCaptcha := resp["captcha"]
+	return hasCaptcha
+}
+
+func mustJSON(v interface{}) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprintf("%v", v)
+	}
+	return string(b)
+}
+
+func truncateForLog(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "...(truncated)"
+}
+
+// fetchLoginCaptcha 获取图形验证码（底图 + 需要按顺序点击的字符图）。
+func (p *GyingPlugin) fetchLoginCaptcha(scraper *cloudscraper.Scraper) (*CaptchaChallenge, error) {
+	captchaURL := p.getBaseURL() + "/res/captcha/2"
+	resp, err := scraper.Post(captchaURL, "application/x-www-form-urlencoded", strings.NewReader(""))
+	if err != nil {
+		return nil, fmt.Errorf("获取验证码失败: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取验证码失败: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("获取验证码失败: HTTP %d", resp.StatusCode)
+	}
+	var raw struct {
+		Type    string   `json:"type"`
+		Img     string   `json:"img"`
+		TextImg []string `json:"text_img"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("解析验证码失败: %w", err)
+	}
+	if raw.Img == "" {
+		return nil, fmt.Errorf("验证码数据为空")
+	}
+	imgType := raw.Type
+	if imgType == "" {
+		imgType = "jpeg"
+	}
+	cap := &CaptchaChallenge{
+		Type:   imgType,
+		Img:    "data:image/" + imgType + ";base64," + raw.Img,
+		Width:  captchaCanvasWidth,
+		Height: captchaCanvasHeight,
+	}
+	for _, g := range raw.TextImg {
+		cap.TextImg = append(cap.TextImg, "data:image/png;base64,"+g)
+	}
+	return cap, nil
+}
+
+// checkLoginCaptcha 校验人工点选的坐标信息，站点返回 code=200 表示点选正确。
+func (p *GyingPlugin) checkLoginCaptcha(scraper *cloudscraper.Scraper, info string) (bool, error) {
+	captchaURL := p.getBaseURL() + "/res/captcha/2"
+	form := url.Values{}
+	form.Set("do", "check")
+	form.Set("info", info)
+	resp, err := scraper.Post(captchaURL, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+	if err != nil {
+		return false, fmt.Errorf("校验验证码失败: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return false, fmt.Errorf("读取验证码校验结果失败: %w", err)
+	}
+	var r struct {
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return false, nil
+	}
+	return r.Code == http.StatusOK, nil
+}
+
+// ============ 人工验证码登录会话 ============
+
+// startCaptchaLogin 发起一次需要人工完成图形验证码的登录，并缓存待完成会话。
+func (p *GyingPlugin) startCaptchaLogin(hash, username, password string) (*CaptchaChallenge, error) {
+	scraper, err := p.prepareLoginSession()
+	if err != nil {
+		return nil, err
+	}
+	resp, codeValue, err := p.submitLoginForm(scraper, username, password, "")
+	if err != nil {
+		return nil, err
+	}
+	if codeValue == http.StatusOK {
+		// 站点这次没要验证码，直接完成登录。
+		cookieStr, err := p.completeLogin(scraper)
+		if err != nil {
+			return nil, err
 		}
-		fmt.Printf("[Gying] ========== 登录完成 ==========\n")
+		if err := p.activateUser(hash, username, password, scraper, cookieStr); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	msg, _ := resp["msg"].(string)
+	if !isCaptchaRequiredResponse(resp, msg) {
+		return nil, fmt.Errorf("登录失败: code=%d, 响应=%s", codeValue, mustJSON(resp))
 	}
 
-	return scraper, cookieStr, nil
+	captcha, err := p.fetchLoginCaptcha(scraper)
+	if err != nil {
+		return nil, err
+	}
+	state := &pendingLoginState{
+		hash:      hash,
+		username:  username,
+		password:  password,
+		scraper:   scraper,
+		captcha:   captcha,
+		createdAt: time.Now(),
+	}
+	if old, ok := p.pendingLogins.Load(hash); ok {
+		if st, ok := old.(*pendingLoginState); ok && st != nil {
+			st.clear()
+		}
+	}
+	p.pendingLogins.Store(hash, state)
+	return captcha, nil
+}
+
+func (s *pendingLoginState) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.username = ""
+	s.password = ""
+	s.scraper = nil
+	s.captcha = nil
+}
+
+// refreshCaptchaLogin 刷新当前待完成登录会话的图形验证码。
+func (p *GyingPlugin) refreshCaptchaLogin(hash string) (*CaptchaChallenge, error) {
+	state, ok := p.getPendingLogin(hash)
+	if !ok {
+		return nil, fmt.Errorf("验证码会话已过期，请重新登录")
+	}
+	captcha, err := p.fetchLoginCaptcha(state.scraper)
+	if err != nil {
+		return nil, err
+	}
+	state.captcha = captcha
+	state.createdAt = time.Now()
+	return captcha, nil
+}
+
+func (p *GyingPlugin) getPendingLogin(hash string) (*pendingLoginState, bool) {
+	val, ok := p.pendingLogins.Load(hash)
+	if !ok {
+		return nil, false
+	}
+	state, ok := val.(*pendingLoginState)
+	if !ok || state == nil {
+		return nil, false
+	}
+	if time.Since(state.createdAt) > captchaSessionTTL {
+		state.clear()
+		p.pendingLogins.Delete(hash)
+		return nil, false
+	}
+	return state, true
+}
+
+// submitCaptchaLogin 校验人工点选结果并完成登录；点选错误时刷新验证码供再次点选。
+func (p *GyingPlugin) submitCaptchaLogin(hash, info string) (captcha *CaptchaChallenge, err error) {
+	state, ok := p.getPendingLogin(hash)
+	if !ok {
+		return nil, fmt.Errorf("验证码会话已过期，请重新登录")
+	}
+
+	passed, err := p.checkLoginCaptcha(state.scraper, info)
+	if err != nil {
+		return nil, err
+	}
+	if !passed {
+		newCaptcha, ferr := p.fetchLoginCaptcha(state.scraper)
+		if ferr != nil {
+			return nil, fmt.Errorf("验证码点选错误，且刷新验证码失败: %v", ferr)
+		}
+		state.captcha = newCaptcha
+		state.createdAt = time.Now()
+		return newCaptcha, fmt.Errorf("验证码点选错误，请重试")
+	}
+
+	resp, codeValue, err := p.submitLoginForm(state.scraper, state.username, state.password, info)
+	if err != nil {
+		return nil, err
+	}
+	if codeValue != http.StatusOK {
+		msg, _ := resp["msg"].(string)
+		if isCaptchaRequiredResponse(resp, msg) {
+			newCaptcha, ferr := p.fetchLoginCaptcha(state.scraper)
+			if ferr != nil {
+				return nil, fmt.Errorf("验证码未通过，且刷新验证码失败: %v", ferr)
+			}
+			state.captcha = newCaptcha
+			state.createdAt = time.Now()
+			return newCaptcha, fmt.Errorf("验证码未通过，请重试")
+		}
+		return nil, fmt.Errorf("登录失败: code=%d, 响应=%s", codeValue, mustJSON(resp))
+	}
+
+	cookieStr, err := p.completeLogin(state.scraper)
+	if err != nil {
+		return nil, err
+	}
+	username, password, scraper := state.username, state.password, state.scraper
+	p.pendingLogins.Delete(hash)
+	state.clear()
+
+	if err := p.activateUser(hash, username, password, scraper, cookieStr); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+// activateUser 登录成功后保存 scraper、加密密码与用户模型。
+func (p *GyingPlugin) activateUser(hash, username, password string, scraper *cloudscraper.Scraper, cookie string) error {
+	p.scrapers.Store(hash, scraper)
+
+	encryptedPassword, err := p.encryptPassword(password)
+	if err != nil {
+		return fmt.Errorf("加密密码失败: %w", err)
+	}
+
+	now := time.Now()
+	user := &User{
+		Hash:              hash,
+		Username:          username,
+		EncryptedPassword: encryptedPassword,
+		Cookie:            cookie,
+		Status:            "active",
+		LoginAt:           now,
+		ExpireAt:          now.AddDate(0, 4, 0),
+		LastAccessAt:      now,
+	}
+	if existing, exists := p.getUserByHash(hash); exists && existing != nil {
+		user.CreatedAt = existing.CreatedAt
+	} else {
+		user.CreatedAt = now
+	}
+	if err := p.saveUser(user); err != nil {
+		return fmt.Errorf("保存失败: %w", err)
+	}
+	return nil
 }
 
 // min 辅助函数
@@ -2965,73 +3229,104 @@ func (p *GyingPlugin) publishBudget() time.Duration {
 
 // fetchDetail 获取详情
 func (p *GyingPlugin) fetchDetail(resourceID, resourceType string, scraper *cloudscraper.Scraper) (*DetailData, error) {
-	detailURL := fmt.Sprintf("%s/res/downurl/%s/%s", p.getBaseURL(), resourceType, resourceID)
+	// 站点详情接口按 tab 分片下发：不带 tab 时直接返回 "0"。
+	// pan 给网盘链接，bt 给磁力；两片并行拉取，各自合并到同一个 DetailData。
+	type tabResult struct {
+		data *DetailData
+		err  error
+	}
+	results := make([]tabResult, 2)
+	tabs := []string{"pan", "bt"}
+	var wg sync.WaitGroup
+	for i, tab := range tabs {
+		wg.Add(1)
+		go func(idx int, tab string) {
+			defer wg.Done()
+			results[idx].data, results[idx].err = p.fetchDetailTab(resourceID, resourceType, tab, scraper)
+		}(i, tab)
+	}
+	wg.Wait()
+
+	pan, bt := results[0], results[1]
+	var merged *DetailData
+	for i, tr := range results {
+		if tr.data != nil {
+			if merged == nil {
+				merged = &DetailData{Code: tr.data.Code}
+			}
+			if len(tr.data.Panlist.URL) > 0 {
+				merged.Panlist = tr.data.Panlist
+			}
+			if len(tr.data.Downlist.List.M) > 0 {
+				merged.Downlist = tr.data.Downlist
+			}
+			if tr.data.Code != 0 && tr.data.Code != http.StatusOK {
+				merged.Code = tr.data.Code
+			}
+		}
+		if tr.err != nil && DebugLog {
+			fmt.Printf("[Gying]     tab=%s 失败：%v\n", tabs[i], tr.err)
+		}
+	}
+	if merged == nil {
+		// 两片都失败：把更"有信息量"的错误回给调用方（优先 pan）。
+		if pan.err != nil {
+			return nil, pan.err
+		}
+		if bt.err != nil {
+			return nil, bt.err
+		}
+		return nil, fmt.Errorf("详情接口未返回数据")
+	}
+	// 有 403 时优先上报，交给上层决定是否重登。
+	if pan.err != nil && strings.Contains(pan.err.Error(), "403") {
+		return merged, pan.err
+	}
+	if bt.err != nil && strings.Contains(bt.err.Error(), "403") {
+		return merged, bt.err
+	}
+	return merged, nil
+}
+
+func (p *GyingPlugin) fetchDetailTab(resourceID, resourceType, tab string, scraper *cloudscraper.Scraper) (*DetailData, error) {
+	detailURL := fmt.Sprintf("%s/res/downurl/%s/%s?tab=%s", p.getBaseURL(), resourceType, resourceID, tab)
 
 	if DebugLog {
 		fmt.Printf("[Gying]     fetchDetail: %s\n", detailURL)
 	}
 
-	// 使用cloudscraper发送请求（自动管理Cookie和绕过反爬虫）
 	body, statusCode, _, err := p.requestWithChallengeRetry(scraper, http.MethodGet, detailURL, "", "")
 	if err != nil {
-		if DebugLog {
-			fmt.Printf("[Gying]     请求失败: %v\n", err)
-		}
 		return nil, err
 	}
-
-	if DebugLog {
-		fmt.Printf("[Gying]     响应状态码: %d\n", statusCode)
-	}
-
-	// 检查403错误
 	if statusCode == http.StatusForbidden {
-		if DebugLog {
-			fmt.Printf("[Gying]     ❌ 详情接口返回403 - Cookie可能已过期\n")
-		}
 		return nil, fmt.Errorf("HTTP 403 Forbidden")
 	}
-
 	if statusCode != http.StatusOK {
-		if DebugLog {
-			fmt.Printf("[Gying]     ❌ HTTP错误: %d\n", statusCode)
-		}
 		return nil, fmt.Errorf("HTTP %d", statusCode)
-	}
-
-	if DebugLog {
-		fmt.Printf("[Gying]     响应长度: %d 字节\n", len(body))
 	}
 	if isLoginShell(body) {
 		return nil, fmt.Errorf("HTTP 403 Forbidden")
+	}
+	if strings.TrimSpace(string(body)) == "0" || len(body) == 0 {
+		// 该分片没有内容（例如只有网盘没有磁力）
+		return &DetailData{Code: http.StatusOK}, nil
 	}
 
 	var detail DetailData
 	if err := json.Unmarshal(body, &detail); err != nil {
 		if DebugLog {
-			fmt.Printf("[Gying]     JSON解析失败: %v\n", err)
-			// 打印前200字符
-			preview := string(body)
-			if len(preview) > 200 {
-				preview = preview[:200] + "..."
-			}
-			fmt.Printf("[Gying]     响应内容: %s\n", preview)
+			fmt.Printf("[Gying]     JSON解析失败: %v (tab=%s, len=%d)\n", err, tab, len(body))
 		}
 		return nil, err
 	}
-
-	if DebugLog {
-		fmt.Printf("[Gying]     详情Code: %d, 网盘链接数: %d\n", detail.Code, len(detail.Panlist.URL))
-	}
-
-	// 检查JSON响应中的code字段（关键！）
 	if detail.Code == 403 {
-		if DebugLog {
-			fmt.Printf("[Gying]     ❌ 详情接口返回Code=403 - 登录状态可能已失效\n")
-		}
 		return nil, fmt.Errorf("详情接口返回 code=403，登录状态可能已失效")
 	}
-
+	if DebugLog {
+		fmt.Printf("[Gying]     tab=%s code=%d 网盘=%d 磁力=%d\n",
+			tab, detail.Code, len(detail.Panlist.URL), len(detail.Downlist.List.M))
+	}
 	return &detail, nil
 }
 
