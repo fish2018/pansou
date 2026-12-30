@@ -7,7 +7,7 @@ type Link struct {
 	Type      string    `json:"type" sonic:"type"`
 	URL       string    `json:"url" sonic:"url"`
 	Password  string    `json:"password" sonic:"password"`
-	Datetime  time.Time `json:"datetime,omitempty" sonic:"datetime,omitempty"`     // 链接更新时间（可选）
+	Datetime  time.Time `json:"datetime,omitzero" sonic:"datetime,omitzero"`       // 链接更新时间（可选）
 	WorkTitle string    `json:"work_title,omitempty" sonic:"work_title,omitempty"` // 作品标题（用于区分同一消息中多个作品的链接）
 }
 
@@ -16,7 +16,7 @@ type SearchResult struct {
 	MessageID string    `json:"message_id" sonic:"message_id"`
 	UniqueID  string    `json:"unique_id" sonic:"unique_id"` // 全局唯一ID
 	Channel   string    `json:"channel" sonic:"channel"`
-	Datetime  time.Time `json:"datetime" sonic:"datetime"`
+	Datetime  time.Time `json:"datetime,omitzero" sonic:"datetime,omitzero"`
 	Title     string    `json:"title" sonic:"title"`
 	Content   string    `json:"content" sonic:"content"`
 	Links     []Link    `json:"links" sonic:"links"`
@@ -29,7 +29,7 @@ type MergedLink struct {
 	URL      string    `json:"url" sonic:"url"`
 	Password string    `json:"password" sonic:"password"`
 	Note     string    `json:"note" sonic:"note"`
-	Datetime time.Time `json:"datetime" sonic:"datetime"`
+	Datetime time.Time `json:"datetime,omitzero" sonic:"datetime,omitzero"`
 	Source   string    `json:"source,omitempty" sonic:"source,omitempty"` // 数据来源：tg:频道名 或 plugin:插件名
 	Images   []string  `json:"images,omitempty" sonic:"images,omitempty"` // TG消息中的图片链接
 }

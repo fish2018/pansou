@@ -541,7 +541,7 @@ curl "http://localhost:8888/api/search?kw=唐朝诡事录&filter=%7B%22include%2
 - `message_id`: 消息ID
 - `unique_id`: 全局唯一标识符
 - `channel`: 来源频道名称
-- `datetime`: 消息发布时间
+- `datetime`: 消息发布时间（未提供时省略）
 - `title`: 消息标题
 - `content`: 消息内容
 - `links`: 网盘链接数组
@@ -552,7 +552,7 @@ curl "http://localhost:8888/api/search?kw=唐朝诡事录&filter=%7B%22include%2
 - `type`: 网盘类型（baidu、quark、aliyun等）
 - `url`: 网盘链接地址
 - `password`: 提取码/密码
-- `datetime`: 链接更新时间（可选）
+- `datetime`: 链接更新时间（未提供时省略）
 - `work_title`: 作品标题（可选）
   - 用于区分同一消息中多个作品的链接
   - 当一条消息包含≤4个链接时，所有链接使用相同的work_title
@@ -562,7 +562,7 @@ curl "http://localhost:8888/api/search?kw=唐朝诡事录&filter=%7B%22include%2
 - `url`: 网盘链接地址
 - `password`: 提取码/密码
 - `note`: 资源说明/标题
-- `datetime`: 链接更新时间
+- `datetime`: 链接更新时间（未提供时省略）
 - `source`: 数据来源标识
   - `tg:频道名称`: 来自Telegram频道
   - `plugin:插件名`: 来自指定插件
