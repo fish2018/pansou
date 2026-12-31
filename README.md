@@ -52,12 +52,10 @@
 本项目，并点上 Star !!!
 
 ### 使用Docker部署
-[qqpd搜索插件文档](docs/API.md#qq频道搜索插件)<br>
-[gying搜索插件文档](docs/API.md#观影搜索插件)<br>
-[weibo搜索插件文档](docs/API.md#微博搜索插件)<br>
-[woniu（蜗牛 I 4K）搜索插件文档](docs/API.md#蜗牛-i-4k-搜索插件)<br>
-[常见问题总结](https://github.com/fish2018/pansou/issues/46)<br>
-[TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
+
+[QQ频道搜索插件](docs/API.md#qq频道搜索插件) · [观影搜索插件](docs/API.md#观影搜索插件) · [微博搜索插件](docs/API.md#微博搜索插件) · [蜗牛 I 4K 搜索插件](docs/API.md#蜗牛-i-4k-搜索插件)
+
+[常见问题总结](https://github.com/fish2018/pansou/issues/46) · [TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
 
 #### **1、前后端集成版**
 
