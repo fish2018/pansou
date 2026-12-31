@@ -304,19 +304,17 @@ async fn account_routes_follow_the_plugin_registry() -> Result<()> {
         plugins: names.iter().map(|name| name.to_string()).collect(),
         ..Config::with_workers(2)
     };
-    assert!(Management::from_env(&config, None)?.names().is_empty());
-    let auth = Some(auth::Auth::local_test());
-    let management = Arc::new(Management::from_env(&config, auth.as_ref())?);
+    let management = Arc::new(Management::new(&config)?);
     assert_eq!(management.names(), names);
     let service = Service::with_plugins(config, vec![])?;
-    let app = build_router(service.clone(), auth, management.clone());
-    let get = |path: &str| {
-        Request::get(path)
-            .header("host", "localhost")
-            .body(Body::empty())
-    };
+    let app = build_router(service.clone(), None, management.clone());
+    let get = |path: &str| Request::get(path).body(Body::empty());
     let health = request_json(&app, get("/api/health")?, 200).await?;
     assert_eq!(health["management_plugins"], json!(names));
+    assert_eq!(
+        health["account_session_plugins"],
+        json!(management.credential_names())
+    );
     assert_eq!(health["plugins"], json!(names));
     assert_eq!(health["plugin_count"], names.len());
     assert_eq!(health["auth_enabled"], false);
@@ -341,7 +339,6 @@ async fn account_routes_follow_the_plugin_registry() -> Result<()> {
         assert_eq!(page["data"]["hash"], hash);
         let post = |body: String| {
             Request::post(location)
-                .header("host", "localhost")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body))
         };
@@ -357,6 +354,26 @@ async fn account_routes_follow_the_plugin_registry() -> Result<()> {
     }
     let missing = app.clone().oneshot(get("/unregistered/fixture")?).await?;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let update = |action: Value| {
+        Request::post("/api/accounts/gying")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(action.to_string()))
+    };
+    let save = update(json!({"action":"save", "cookie":"sid=fixture"}))?;
+    assert_eq!(request_json(&app, save, 200).await?["state"], "configured");
+    let mut search = SearchRequest {
+        src: "plugin".into(),
+        plugins: vec!["gying".into()],
+        ..Default::default()
+    };
+    let sessions = management.sessions(&search);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].name(), "gying");
+    search.src = "tg".into();
+    assert!(management.sessions(&search).is_empty());
+    let logout = update(json!({"action":"logout"}))?;
+    request_json(&app, logout, 200).await?;
+    assert!(!sessions[0].session_valid());
     drop(app);
     service.shutdown().await
 }

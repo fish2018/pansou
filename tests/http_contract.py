@@ -567,7 +567,7 @@ def woniu_cases(go, rust):
     replacement = "https://fixture.invalid"
     settings = {
         "AUTH_ENABLED": "1",
-        "AUTH_USERS": "alice:local-fixture",
+        "AUTH_USERS": "alice:local-fixture,bob:fixture",
         "AUTH_JWT_SECRET": "pansou-http-contract-test-key",
         "WONIU_HASH_SALT": salt,
     }
@@ -586,19 +586,19 @@ def woniu_cases(go, rust):
         return data
 
     for label, executable in (("Go", go), ("Rust", rust)):
-        mode = {**settings, "PANSOU_PLUGIN_ADMINS": "alice", "AUTH_USERS": "alice:local-fixture,bob:fixture"}
-        with server(executable, {**mode, "ENABLED_PLUGINS": "kkv"}) as port:
+        with server(executable, {**settings, "ENABLED_PLUGINS": "kkv"}) as port:
             auth = authenticate(port)
             for method in ("GET", "POST"):
                 compare(f"{label} disabled woniu {method}", request(port, method, hashed, headers=auth)[0], 404)
         if label == "Rust":
-            for override in ({"AUTH_ENABLED": "0"}, {"PANSOU_PLUGIN_ADMINS": "unknown"},
-                             {"ASYNC_PLUGIN_ENABLED": "0"}):
-                with server(rust, {**mode, "ENABLED_PLUGINS": "woniu", **override}) as port:
-                    compare(f"Rust unavailable woniu {override}", request(port, "GET", hashed)[0], 404)
+            with server(rust, {"ENABLED_PLUGINS": "woniu", "ASYNC_PLUGIN_ENABLED": "0"}) as port:
+                compare("Rust disabled plugins", request(port, "GET", hashed)[0], 404)
+            with server(rust, {"ENABLED_PLUGINS": "woniu"}) as port:
+                compare("Rust public woniu", request(port, "GET", hashed)[0], 200)
+                compare("Rust public woniu status", manage(port, headers, "get_status")["success"], True)
 
         with tempfile.TemporaryDirectory() as cache:
-            env = {**mode, "CACHE_PATH": cache, "ENABLED_PLUGINS": "woniu"}
+            env = {**settings, "CACHE_PATH": cache, "ENABLED_PLUGINS": "woniu"}
             directory = Path(cache) / ("woniu_users" if label == "Go" else "accounts")
             account_file = directory / (f"{account_id}.json" if label == "Go" else f"woniu/{account_id}.json")
 
@@ -613,9 +613,8 @@ def woniu_cases(go, rust):
                 auth = authenticate(port)
                 if label == "Rust":
                     bob = authenticate(port, json.dumps({"username": "bob", "password": "fixture"}))
-                    for method in ("GET", "POST"):
-                        code, _, _ = request(port, method, hashed, headers=bob)
-                        compare(f"Rust ordinary user woniu {method}", code, 403)
+                    compare("Rust ordinary user woniu GET", request(port, "GET", hashed, headers=bob)[0], 200)
+                    compare("Rust ordinary user woniu POST", manage(port, bob, "get_config")["success"], True)
                     compare("Rust management cannot shadow health", request(port, "GET", "/api/health")[0], 200)
                     compare("Rust unmatched woniu path", request(port, "GET", root + user + "/child")[0], 404)
                     code, _, _ = request(port, "POST", hashed, "x" * 8193, auth)
@@ -772,7 +771,7 @@ def woniu_session_cases(rust):
             settings = {"CACHE_PATH": cache, "CACHE_ENABLED": "1", "PROXY": "",
                         "ASYNC_RESPONSE_TIMEOUT": "1",
                         "ENABLED_PLUGINS": "woniu", "AUTH_ENABLED": "1", "AUTH_USERS": "admin:fixture,guest:fixture",
-                        "PANSOU_PLUGIN_ADMINS": "admin", "WONIU_HASH_SALT": "contract"}
+                        "WONIU_HASH_SALT": "contract"}
             directory = Path(cache) / "accounts"
             account_id = hashlib.sha256(b"onecontract").hexdigest()
             account_file = directory / "woniu" / f"{account_id}.json"
@@ -786,9 +785,9 @@ def woniu_session_cases(rust):
                 compare("Rust Woniu refuses cross-origin verification redirect", login(port, admin, "one", "redirect"), False)
                 compare("Rust Woniu cross-origin request count", sum(n for (path, _), n in calls.items() if path == "/must-not-follow"), 0)
                 compare("Rust Woniu valid credentials", login(port, admin, "one", "first"), True)
-                compare("Rust Woniu admin reads protected link", search(port, admin),
-                        ("no-store", [("https://pan.quark.cn/s/first?pwd=a123", "a123")]))
-                compare("Rust Woniu ordinary user cache isolation", search(port, guest, "POST"), (None, []))
+                expected = ("no-store", [("https://pan.quark.cn/s/first?pwd=a123", "a123")])
+                compare("Rust Woniu authenticated search", search(port, admin), expected)
+                compare("Rust Woniu ordinary user search", search(port, guest, "POST"), expected)
                 compare("Rust Woniu management search requires matching account",
                         manage(port, admin, "test_search", "two", keyword="Fixture")["success"], False)
                 compare("Rust Woniu second session", login(port, admin, "two", "second"), True)

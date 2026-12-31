@@ -137,7 +137,9 @@ curl -G http://localhost:8888/api/search --data-urlencode 'kw=凡人修仙传' -
 
 #### 认证配置（可选）
 
-PanSou支持可选的安全认证功能，默认关闭。开启后，搜索和链接检测需要提供有效的JWT Token。详见[认证说明](docs/API.md#认证说明)。
+PanSou支持可选的安全认证功能，默认关闭。开启后，搜索、链接检测和账号管理需要提供有效的JWT Token。详见[认证说明](docs/API.md#认证说明)。
+
+在 `ENABLED_PLUGINS` 中加入 `gying`、`qqpd`、`weibo` 或 `woniu` 即可启用对应的账号管理入口。关闭认证时，所有能访问服务的用户都可以管理这些插件并使用已配置的上游会话。
 
 | 环境变量 | 描述 | 默认值 | 说明 |
 |----------|------|--------|------|
@@ -145,7 +147,6 @@ PanSou支持可选的安全认证功能，默认关闭。开启后，搜索和�
 | **AUTH_USERS** | 用户账号配置 | 无 | 格式：`user1:pass1,user2:pass2` |
 | **AUTH_TOKEN_EXPIRY** | Token有效期（小时） | `24` | JWT Token的有效时长 |
 | **AUTH_JWT_SECRET** | JWT签名密钥 | 自动生成 | 用于签名Token，建议手动设置 |
-| **PANSOU_PLUGIN_ADMINS** | 插件管理员 | 无 | 填写AUTH_USERS中的用户名，多个用逗号分隔 |
 
 **认证配置示例**
 
@@ -155,7 +156,6 @@ PanSou支持可选的安全认证功能，默认关闭。开启后，搜索和�
 AUTH_ENABLED=true
 AUTH_USERS=admin:admin123,user1:pass456
 AUTH_TOKEN_EXPIRY=24
-PANSOU_PLUGIN_ADMINS=admin
 ```
 
 多实例部署或需要重启后继续使用原Token时，请为各实例配置相同的 `AUTH_JWT_SECRET`。

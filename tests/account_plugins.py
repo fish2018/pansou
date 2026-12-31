@@ -159,7 +159,7 @@ def replay(command):
             "SSL_CERT_FILE": str(ca), "PROXY": f"http://127.0.0.1:{PROXY_PORT}", "NO_PROXY": "",
             "PORT": str(PORT), "CACHE_PATH": str(Path(directory) / "cache"), "PANSOU_MEMORY_MIB": "256",
             "TOKIO_WORKER_THREADS": "2", "ENABLED_PLUGINS": "qqpd,weibo,gying", "CHANNELS": "",
-            "AUTH_ENABLED": "1", "AUTH_USERS": "admin:fixture,reader:fixture", "PANSOU_PLUGIN_ADMINS": "admin",
+            "AUTH_ENABLED": "1", "AUTH_USERS": "reader:fixture",
             "QQPD_COOKIE": cookies[QQ], "QQPD_CHANNELS": "pd97631607", "WEIBO_COOKIE": cookies[WEIBO],
             "WEIBO_MOBILE_COOKIE": cookies[MOBILE], "WEIBO_UIDS": "123", "GYING_COOKIE": cookies[GYING],
         }
@@ -198,16 +198,14 @@ def run_server(command, settings, seen, errors):
             else:
                 raise RuntimeError("account plugins did not start on port 8888")
             assert server.poll() is None
-            tokens = {}
-            for user in ["admin", "reader"]:
-                code, _, body = call("POST", "/api/auth/login", {"username": user, "password": "fixture"})
-                assert code == 200
-                tokens[user] = body["token"]
+            code, _, body = call("POST", "/api/auth/login", {"username": "reader", "password": "fixture"})
+            assert code == 200
+            token = body["token"]
             query = {"src": "plugin", "kw": "Demo", "res": "all"}
-            assert call("POST", "/api/search", query)[0] == 401
-            code, _, body = call("POST", "/api/search", query, tokens["reader"])
-            assert code == 200 and not body["data"].get("results") and not seen
-            code, headers, body = call("POST", "/api/search", query, tokens["admin"])
+            assert call("GET", "/api/accounts")[0] == 401
+            assert call("GET", "/api/accounts", token=token)[0] == 200
+            assert call("POST", "/api/search", query)[0] == 401 and not seen
+            code, headers, body = call("POST", "/api/search", query, token)
             assert code == 200 and headers.get("cache-control") == "no-store"
             rows = {row["unique_id"]: row for row in body["data"]["results"]}
             assert {id: {link["password"] for link in row["links"]} for id, row in rows.items()} == {
@@ -218,14 +216,14 @@ def run_server(command, settings, seen, errors):
             assert rows["gying-mv-A123"]["title"] == "Demo 教父（2025）"
             assert body["data"]["merged_by_type"]["uc"][0]["password"] == "uc12"
             for word in ("protected", "redirect"):
-                code, _, body = call("POST", "/api/search", {**query, "kw": word, "plugins": ["gying"]}, tokens["admin"])
+                code, _, body = call("POST", "/api/search", {**query, "kw": word, "plugins": ["gying"]}, token)
                 assert code == 200 and body["data"]["sources"]["plugin"]["state"] == "failed"
             before = seen.copy()
-            code, _, body = call("POST", "/api/search", query, tokens["admin"])
+            code, _, body = call("POST", "/api/search", query, token)
             assert code == 200 and body["data"]["sources"]["plugin"]["state"] == "cached" and seen == before
             code, _, health = call("GET", "/api/health")
             assert code == 200 and health["resources"]["cache"]["redb_logical_bytes"] == 0
-            code, headers, _ = call("POST", "/api/search", {**query, "kw": "expired", "plugins": ["weibo"]}, tokens["admin"])
+            code, headers, _ = call("POST", "/api/search", {**query, "kw": "expired", "plugins": ["weibo"]}, token)
             assert code == 503 and headers.get("cache-control") == "no-store"
             assert not errors, errors
         except BaseException:

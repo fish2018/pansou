@@ -26,19 +26,6 @@ pub struct Auth {
     local_test: bool,
 }
 
-pub(super) fn plugin_admins(auth: Option<&Arc<Auth>>) -> Vec<String> {
-    let Some(auth) = auth else { return Vec::new() };
-    if auth.local_test {
-        return vec!["local-test".into()];
-    }
-    let admins = pansou_core::csv(&env::var("PANSOU_PLUGIN_ADMINS").unwrap_or_default());
-    if admins.iter().all(|name| auth.has_user(name)) {
-        admins
-    } else {
-        Vec::new()
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 struct Claims {
     username: String,
@@ -59,10 +46,6 @@ impl Auth {
 
     pub fn is_local_test(&self) -> bool {
         self.local_test
-    }
-
-    pub fn has_user(&self, name: &str) -> bool {
-        self.users.contains_key(name)
     }
 
     pub fn from_env() -> Result<Settings> {

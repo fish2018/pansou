@@ -1,19 +1,19 @@
 //! HTTP adapter for the account plugins enabled in this server.
-use crate::{auth, fail};
+use crate::fail;
 use anyhow::Result;
 use async_trait::async_trait;
 use axum::{
     Extension, Json, Router,
-    extract::{DefaultBodyLimit, Path, Request, State, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection},
     http::{StatusCode, header},
-    middleware::{self, Next},
+    middleware,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use pansou_core::{Config, SearchRequest, SearchResponse};
 use pansou_net::Http;
 use pansou_plugins::{
-    ACCOUNT_PLUGINS, builtin_accounts,
+    builtin_accounts,
     management::{
         AccountPage, AccountPlugin, CredentialStore, Credentials, Host, SaveError, Source,
     },
@@ -21,27 +21,16 @@ use pansou_plugins::{
 use pansou_service::Service;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct Management {
-    admins: HashSet<String>,
     plugins: Vec<Arc<AccountPlugin>>,
 }
 
 impl Management {
-    pub fn from_env(config: &Config, auth: Option<&Arc<auth::Auth>>) -> Result<Self> {
-        let admins = auth::plugin_admins(auth);
-        if admins.is_empty() {
-            if ACCOUNT_PLUGINS.iter().any(|p| p.enabled(config)) {
-                tracing::warn!(
-                    "account plugins require AUTH_ENABLED and valid PANSOU_PLUGIN_ADMINS"
-                );
-            }
-            return Ok(Self::default());
-        }
+    pub fn new(config: &Config) -> Result<Self> {
         Ok(Self {
-            admins: admins.into_iter().collect(),
             plugins: builtin_accounts(config)?,
         })
     }
@@ -74,17 +63,15 @@ impl Management {
                     .route_layer(DefaultBodyLimit::max(CredentialStore::BODY_LIMIT)),
             );
         }
-        router
-            .route_layer(middleware::from_fn(require_admin))
-            .route_layer(middleware::map_response(
-                |mut response: Response| async move {
-                    response.headers_mut().insert(
-                        header::CACHE_CONTROL,
-                        header::HeaderValue::from_static("no-store"),
-                    );
-                    response
-                },
-            ))
+        router.route_layer(middleware::map_response(
+            |mut response: Response| async move {
+                response.headers_mut().insert(
+                    header::CACHE_CONTROL,
+                    header::HeaderValue::from_static("no-store"),
+                );
+                response
+            },
+        ))
     }
 
     pub fn names(&self) -> Vec<&'static str> {
@@ -99,8 +86,8 @@ impl Management {
             .collect()
     }
 
-    pub fn sessions(&self, user: Option<&auth::User>, request: &SearchRequest) -> Vec<Source> {
-        if request.src == "tg" || !user.is_some_and(|user| self.admins.contains(user.name())) {
+    pub fn sessions(&self, request: &SearchRequest) -> Vec<Source> {
+        if request.src == "tg" {
             return Vec::new();
         }
         let explicit = request
@@ -132,18 +119,6 @@ impl Management {
             plugin.shutdown().await;
         }
     }
-}
-
-async fn require_admin(
-    Extension(store): Extension<Arc<Management>>,
-    Extension(user): Extension<auth::User>,
-    request: Request,
-    next: Next,
-) -> Response {
-    if !store.admins.contains(user.name()) {
-        return fail(StatusCode::FORBIDDEN, "需要插件管理权限");
-    }
-    next.run(request).await
 }
 
 struct PluginHost(Arc<Service>);

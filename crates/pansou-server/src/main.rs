@@ -284,7 +284,7 @@ async fn respond(
     request.src = src.to_owned();
     request.res = res.to_owned();
     let has_validity = request.validity.is_some();
-    let sessions = management.sessions(user, &request);
+    let sessions = management.sessions(&request);
     let response = async {
         let mut response = if sessions.is_empty() {
             let view = service.prepare_search(request).await?;
@@ -347,7 +347,7 @@ async fn health(
     Extension(management): Extension<Arc<Management>>,
 ) -> Json<Value> {
     let config = &service.config;
-    // Login state determines which sources can run a search, not which can be configured.
+    // Report registered plugins even before their upstream sessions are configured.
     let account_plugins = management.names();
     let mut data = json!({
         "status": "ok",
@@ -514,7 +514,7 @@ async fn main() -> Result<()> {
     let host = if local_test { "127.0.0.1" } else { "0.0.0.0" };
     let listener = tokio::net::TcpListener::bind((host, config.port)).await?;
     let service = Service::new(config)?;
-    let management = Arc::new(Management::from_env(&service.config, auth.as_ref())?);
+    let management = Arc::new(Management::new(&service.config)?);
     tracing::info!(workers,cpus=?std::thread::available_parallelism(),budget=?service.config.budget,"resource plan");
     let rules = std::env::var_os("PANSOU_RULES_DIR")
         .filter(|v| !v.is_empty())
@@ -533,7 +533,13 @@ async fn main() -> Result<()> {
     let shutdown = stop_or_reload(service.clone(), hup);
     #[cfg(not(unix))]
     let shutdown = stop();
-    tracing::info!(address=%listener.local_addr()?,plugins=?service.plugin_names(),?limits,"PanSou started");
+    tracing::info!(
+        address = %listener.local_addr()?,
+        plugins = ?service.plugin_names(),
+        account_plugins = ?management.names(),
+        ?limits,
+        "PanSou started"
+    );
     management.start(&service);
     let app = build_router(service.clone(), auth, management.clone());
     http::serve(listener, app, limits, shutdown).await;

@@ -6,7 +6,7 @@
 
 以下示例使用 `http://localhost:8888`。第一次接入可以先调用[健康检查](#健康检查)，查看服务是否启用了认证、可用的频道及插件。
 
-路径相对服务根地址。POST 使用 `Content-Type: application/json`。下表「用户」表示开启认证时要求 `Authorization: Bearer <token>`。管理员还须在插件管理员名单中。默认请求体上限 1 MiB，管理接口另有限制。跨域预检 OPTIONS 返回 204，支持 GET、POST、Authorization。示例数据为占位值。
+路径相对服务根地址。POST 使用 `Content-Type: application/json`。下表「用户」表示开启认证时要求 `Authorization: Bearer <token>`。默认请求体上限 1 MiB，管理接口另有限制。跨域预检 OPTIONS 返回 204，支持 GET、POST、Authorization。示例数据为占位值。
 
 | 方法 | 路径 | 权限 | HTTP 成功响应顶层 |
 |---|---|---|---|
@@ -17,13 +17,13 @@
 | GET、POST | `/api/search` | 用户 | code、message、data |
 | POST | `/api/check/status` | 用户 | results，查询已有状态 |
 | POST | `/api/check/links` | 用户 | results，按需主动检测 |
-| GET | `/api/accounts` | 管理员，按配置注册 | 状态数组 |
+| GET | `/api/accounts` | 用户，按配置注册 | 状态数组 |
 | POST | `/api/accounts/{plugin}` | 同上 | 状态对象或搜索数据 |
-| GET、POST | `/{plugin}/{param}` | 管理员，按配置注册 | GET 可能 302，JSON 有 success、data 和可选 message |
+| GET、POST | `/{plugin}/{param}` | 用户，按配置注册 | GET 可能 302，JSON 有 success、data 和可选 message |
 
 ## 认证说明
 
-启用认证功能（`AUTH_ENABLED=true`）时，搜索、检测、验证Token和账号管理接口需要提供有效的JWT Token。账号管理还需要插件管理员权限。
+启用认证功能（`AUTH_ENABLED=true`）时，搜索、检测、验证Token和账号管理接口需要提供有效的JWT Token。
 
 **请求头格式**
 
@@ -423,7 +423,7 @@ curl http://localhost:8888/api/health
 
 ## 账号管理
 
-服务登录和上游登录是两个独立操作。管理员使用 health 列出的对应路由。账号插件需同时启用插件、认证和有效管理员。管理响应使用 no-store。
+启用插件搜索后，`ENABLED_PLUGINS` 决定加载哪些账号插件。根据 `/api/health` 返回的列表选择管理接口。关闭认证时可直接调用，开启认证时任何已登录的 PanSou 用户均可调用。上游会话由同一实例的用户共享，配置有效会话后对应插件才能参与搜索。管理响应使用 `Cache-Control: no-store`。
 
 ### 通用会话接口
 
@@ -503,7 +503,7 @@ curl -X POST "http://localhost:8888/qqpd/$HASH" \
 |---|---|
 | 400 | 检查必填字段、枚举、代理、数量和 JSON |
 | 401 | 登录失败读取 error。受保护接口返回字符串 code 和 error，code 为 AUTH_TOKEN_MISSING、AUTH_TOKEN_INVALID_FORMAT 或 AUTH_TOKEN_INVALID，重新获取令牌 |
-| 403 | 检查认证开关及管理员权限 |
+| 403 | 检查登录接口是否启用了认证 |
 | 404、405 | 核对插件注册情况、路径与方法 |
 | 409 | 上游会话不可用，刷新账号状态 |
 | 413、415、422 | 减小请求体、检查 Content-Type 或管理动作字段类型 |
