@@ -2,10 +2,10 @@ name: Rust binaries
 
 on:
   push:
-    branches: [rust]
-    tags: ['rust-v*']
+    branches: [main, rust]
+    tags: ['v*', 'rust-v*']
   pull_request:
-    branches: [rust]
+    branches: [main, rust]
   workflow_dispatch:
 
 permissions:

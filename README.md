@@ -1,6 +1,6 @@
 # PanSou 网盘搜索API
 
-PanSou是一个高性能的网盘资源搜索API服务，支持TG搜索和自定义插件搜索。本分支使用Rust开发，系统设计以性能和可扩展性为核心，支持并发搜索、结果智能排序和网盘类型分类。
+PanSou是一个高性能的网盘资源搜索API服务，支持TG搜索和自定义插件搜索。项目使用Rust开发，系统设计以性能和可扩展性为核心，支持并发搜索、结果智能排序和网盘类型分类。
 
 ## 特性（[详见系统设计文档](docs/%E7%B3%BB%E7%BB%9F%E5%BC%80%E5%8F%91%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3.md)）
 
@@ -33,12 +33,16 @@ PanSou是一个高性能的网盘资源搜索API服务，支持TG搜索和自定
 
 [常见问题总结](https://github.com/fish2018/pansou/issues/46) · [TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
 
-已有本地仓库的朋友，直接切换到 `rust` 分支即可。首次使用请先下载Rust版源码。
+首次使用请先下载源码。已有本地仓库的朋友，从包含 `Cargo.toml` 和 `Dockerfile` 的项目根目录开始即可。
 
 ```bash
-git clone -b rust https://github.com/fish2018/pansou.git
+git clone https://github.com/fish2018/pansou.git
 cd pansou
+# 过渡期内，默认分支仍为 Go 版时自动切换
+test -f Cargo.toml || git switch rust
 ```
+
+已部署的实例升级前请核对 `/app/cache` 对应的卷名，尤其是账号数据。详见[更换部署目录或 Compose 卷名](docs/系统开发设计文档.md#103-更换部署目录或-compose-卷名)。
 
 #### **1、使用Docker Compose（推荐）**
 
@@ -56,14 +60,14 @@ docker compose logs -f pansou
 
 ```bash
 # 构建镜像
-docker build -t pansou:rust .
+docker build -t pansou:local .
 
 # 启动服务
 docker run -d --name pansou -p 8888:8888 \
-  -v pansour-cache:/app/cache \
+  -v pansou-cache:/app/cache \
   -e CHANNELS=tgsearchers7,xkykMoviePan \
   -e ENABLED_PLUGINS=duoduo,kkv \
-  pansou:rust
+  pansou:local
 ```
 
 ### 从源码安装
@@ -74,7 +78,7 @@ docker run -d --name pansou -p 8888:8888 \
 - C/C++ 编译工具链、CMake 和系统CA证书
 
 ```bash
-# 在rust分支的项目根目录编译
+# 在项目根目录编译
 cargo build --locked --release --bin pansou
 
 # 启动服务

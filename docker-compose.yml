@@ -24,7 +24,7 @@ services:
       WEIBO_UIDS: ${WEIBO_UIDS:-}
       GYING_COOKIE: ${GYING_COOKIE:-}
     volumes:
-      - pansour-cache:/app/cache
+      - pansou-cache:/app/cache
 
 volumes:
-  pansour-cache:
+  pansou-cache:
