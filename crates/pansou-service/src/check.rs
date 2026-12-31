@@ -1124,6 +1124,12 @@ fn classify_115(body: &[u8]) -> (&'static str, String) {
     let Ok(reply) = serde_json::from_slice::<Reply>(body) else {
         return ("uncertain", "响应解析失败".to_owned());
     };
+    let terminated = |message: &str| {
+        matches!(
+            message.trim(),
+            "分享已失效" | "分享已过期" | "链接已过期" | "分享不存在" | "分享已取消"
+        )
+    };
     let error = reply.error;
     let lower_error = error.to_ascii_lowercase();
     if reply.state && reply.errno == 0 {
@@ -1147,7 +1153,10 @@ fn classify_115(body: &[u8]) -> (&'static str, String) {
         if reason.contains("密码") || reason.contains("提取码") {
             return ("locked", reason);
         }
-        return (if share_state == 2 { "bad" } else { "uncertain" }, reason);
+        if share_state == 2 || terminated(&reason) {
+            return ("bad", reason);
+        }
+        return ("uncertain", reason);
     }
     if reply.errno == 4100009 {
         return ("bad", "分享已失效".to_owned());
@@ -1165,17 +1174,10 @@ fn classify_115(body: &[u8]) -> (&'static str, String) {
     if error.is_empty() {
         return ("uncertain", UNKNOWN_SUMMARY.to_owned());
     }
-    (
-        if matches!(
-            error.trim(),
-            "分享已失效" | "分享已过期" | "分享不存在" | "分享已取消"
-        ) {
-            "bad"
-        } else {
-            "uncertain"
-        },
-        error,
-    )
+    if terminated(&error) {
+        return ("bad", error);
+    }
+    ("uncertain", error)
 }
 
 fn share_115(raw: &str, fallback_password: &str) -> Option<(String, String)> {
@@ -2674,6 +2676,23 @@ mod protocol_tests {
         assert_eq!(classify_115(br#"{"errno":4100012}"#).0, "locked");
         assert_eq!(classify_115(br#"{"errno":990002}"#).0, "uncertain");
         assert_eq!(classify_115(b"not-json").0, "uncertain");
+    }
+
+    #[test]
+    fn recognizes_expired_115_links_without_treating_other_expirations_as_invalid() {
+        for body in [
+            r#"{"state":true,"errno":0,"data":{"share_state":7,"shareinfo":{"share_state":7,"forbid_reason":"链接已过期"}}}"#,
+            r#"{"state":true,"data":{"shareinfo":{"share_state":7,"forbid_reason":"链接已过期"}}}"#,
+            r#"{"state":false,"error":"链接已过期"}"#,
+        ] {
+            assert_eq!(classify_115(body.as_bytes()), ("bad", "链接已过期".into()));
+        }
+        for body in [
+            r#"{"state":true,"data":{"shareinfo":{"forbid_reason":"登录已过期"}}}"#,
+            r#"{"state":false,"error":"验证码已过期"}"#,
+        ] {
+            assert_eq!(classify_115(body.as_bytes()).0, "uncertain");
+        }
     }
 
     #[test]
