@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="docs/images/pansou.png" alt="PanSou" width="420">
+  <img src="docs/images/pansou.svg" alt="PanSou" width="420">
 
   <p><strong>基于 Rust 的高性能网盘资源搜索 API</strong></p>
   <p>并发搜索 Telegram 频道和插件站点，按网盘类型聚合资源，支持媒体标签和链接有效性筛选。</p>
@@ -26,12 +26,12 @@
 
 </div>
 
-## 特性（[详见系统设计文档](docs/%E7%B3%BB%E7%BB%9F%E5%BC%80%E5%8F%91%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3.md)）
+## 特性
 
 - **高性能搜索**：并发执行多个TG频道及异步插件搜索，通过Tokio调度任务，限制同时发出的请求数
 - **网盘类型分类**：自动识别多种网盘链接，按类型归类展示
 - **智能排序**：基于插件等级、时间新鲜度和优先关键词的多维度综合排序算法
-- **异步插件系统**：支持通过插件扩展搜索来源，采用“尽快响应，持续处理”的异步搜索模式。详情参考[**插件开发指南**](docs/插件开发指南.md)
+- **异步插件系统**：支持通过插件扩展搜索来源，采用“尽快响应，持续处理”的异步搜索模式。
 - **二级缓存**：搜索结果同时使用内存缓存和分片磁盘缓存，重复搜索可直接复用已有结果
 - **媒体标签**：从标题、简介、分享文本中提取4K、杜比视界、原盘、字幕等信息，方便客户端组合筛选
 - **链接检测**：支持批量检测网盘链接、查询已有检测结果、按有效性筛选搜索结果，还可以查询磁力链接活跃度
@@ -87,8 +87,8 @@ docker build -t pansou:local .
 # 启动服务
 docker run -d --name pansou -p 8888:8888 \
   -v pansou-cache:/app/cache \
-  -e CHANNELS=tgsearchers7,xkykMoviePan \
-  -e ENABLED_PLUGINS=duoduo,kkv \
+  -e CHANNELS=tgsearchers7 \
+  -e ENABLED_PLUGINS=kkv \
   pansou:local
 ```
 
@@ -104,7 +104,7 @@ docker run -d --name pansou -p 8888:8888 \
 cargo build --locked --release --bin pansou
 
 # 启动服务
-CHANNELS=tgsearchers7,xkykMoviePan ENABLED_PLUGINS=duoduo,kkv ./target/release/pansou
+CHANNELS=tgsearchers7 ENABLED_PLUGINS=kkv ./target/release/pansou
 ```
 
 已经从 [GitHub Actions](https://github.com/fish2018/pansou/actions/workflows/rust-binaries.yml) 下载对应平台二进制包的朋友，解压后直接运行 `./pansou` 即可。
@@ -215,7 +215,7 @@ curl -X POST http://localhost:8888/api/search \
 
 ```ini
 [program:pansou]
-environment=PORT=8888,CHANNELS="tgsearchers7,xkykMoviePan",ENABLED_PLUGINS="duoduo,kkv"
+environment=PORT=8888,CHANNELS="tgsearchers7",ENABLED_PLUGINS="kkv"
 command=/home/work/pansou/pansou
 directory=/home/work/pansou
 autostart=true
@@ -287,7 +287,7 @@ server {
 - [健康检查](docs/API.md#健康检查)
 - [账号管理](docs/API.md#账号管理)
 
-## 📄 许可证
+## 许可证
 
 本项目采用 MIT 许可证。详情请见 [LICENSE](LICENSE) 文件。
 
