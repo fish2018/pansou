@@ -52,44 +52,54 @@
 本项目，并点上 Star !!!
 
 ### 使用Docker部署
+[qqpd搜索插件文档](docs/API.md#qq频道搜索插件)<br>
+[gying搜索插件文档](docs/API.md#观影搜索插件)<br>
+[weibo搜索插件文档](docs/API.md#微博搜索插件)<br>
+[woniu（蜗牛 I 4K）搜索插件文档](docs/API.md#蜗牛-i-4k-搜索插件)<br>
+[常见问题总结](https://github.com/fish2018/pansou/issues/46)<br>
+[TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
 
-[QQ频道搜索插件](docs/API.md#qq频道搜索插件) · [观影搜索插件](docs/API.md#观影搜索插件) · [微博搜索插件](docs/API.md#微博搜索插件) · [蜗牛 I 4K 搜索插件](docs/API.md#蜗牛-i-4k-搜索插件)
+#### **1、前后端集成版**
 
-[常见问题总结](https://github.com/fish2018/pansou/issues/46) · [TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
+##### 直接使用Docker命令
 
-GitHub Actions 自动发布 Linux AMD64 和 ARM64 的 Rust 后端镜像。`main` 推送更新 `ghcr.io/fish2018/pansou:latest`，也可按版本标签拉取。使用下方 Compose 方案从源码构建时，请先克隆仓库。
+一键启动，开箱即用
 
-```bash
-git clone https://github.com/fish2018/pansou.git
-cd pansou
+```
+docker run -d --name pansou -p 80:80 ghcr.io/fish2018/pansou-web
 ```
 
-已部署的实例升级前请核对 `/app/cache` 对应的卷名，尤其是账号数据。详见[更换部署目录或 Compose 卷名](docs/系统开发设计文档.md#103-更换部署目录或-compose-卷名)。
-
-#### **1、使用Docker Compose（推荐）**
-
-```bash
-# 启动服务，首次运行会自动编译
-docker compose up -d --build
-
-# 查看日志
-docker compose logs -f pansou
+##### 使用Docker Compose（推荐）
 ```
-
-默认启用的TG频道和插件见 [docker-compose.yml](docker-compose.yml)。在同目录创建 `.env` 即可覆盖文件中引用的变量，修改后执行 `docker compose up -d`。缓存保存在挂载到 `/app/cache` 的命名卷中。
-
-#### **2、直接使用Docker命令**
-
-```bash
-# 拉取镜像
-docker pull ghcr.io/fish2018/pansou:latest
+# 下载配置文件
+curl -o docker-compose.yml https://raw.githubusercontent.com/fish2018/pansou-web/refs/heads/main/docker-compose.yml
 
 # 启动服务
-docker run -d --name pansou -p 8888:8888 \
-  -v pansou-cache:/app/cache \
-  -e CHANNELS=tgsearchers7 \
-  -e ENABLED_PLUGINS=kkv \
-  ghcr.io/fish2018/pansou:latest
+docker-compose up -d
+
+# 查看日志
+docker-compose logs -f
+```
+
+#### **2、纯后端API版**
+
+##### 直接使用Docker命令
+
+```bash
+docker run -d --name pansou -p 8888:8888 ghcr.io/fish2018/pansou:latest
+```
+
+##### 使用Docker Compose（推荐）
+
+```bash
+# 下载配置文件
+curl -o docker-compose.yml  https://raw.githubusercontent.com/fish2018/pansou/refs/heads/main/docker-compose.yml
+
+# 启动服务
+docker-compose up -d
+
+# 访问服务
+http://localhost:8888
 ```
 
 ### 从源码安装

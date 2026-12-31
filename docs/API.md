@@ -4,7 +4,7 @@
 
 ## 接口一览
 
-以下示例使用 `http://localhost:8888`。第一次接入可以先调用[健康检查](#健康检查)，查看服务是否启用了认证、可用的频道及插件。
+以下示例使用纯后端 API 版的默认地址 `http://localhost:8888`。使用前后端集成版时，将示例中的 `http://localhost:8888` 换成 `http://localhost`。第一次接入可以先调用[健康检查](#健康检查)，查看认证状态、可用的频道及插件。
 
 路径相对服务根地址。POST 使用 `Content-Type: application/json`。下表「用户」表示开启认证时要求 `Authorization: Bearer <token>`。默认请求体上限 1 MiB，管理接口另有限制。跨域预检 OPTIONS 返回 204，支持 GET、POST、Authorization。示例数据为占位值。
 
