@@ -1,0 +1,34 @@
+{
+  "html": "<article class=\"post\"><div class=\"entry-header\"><h2 class=\"entry-title\"><a href=\"http://kkv.q-23.cn/?p=31\">仙逆 高清</a></h2></div></article><article class=\"post\"><div class=\"entry-header\"><h2 class=\"entry-title\"><a href=\"http://kkv.q-23.cn/?p=32\">其他</a></h2></div></article>",
+  "detail": "<header class=\"entry-header\"><h1 class=\"entry-title\">仙逆 &amp; 合集</h1></header><time class=\"updated\" datetime=\"2025-03-22T12:33:11+08:00\"></time><div class=\"entry-content\"><p> 简介 &amp; 更新 </p><p>提取码：abcd <a href=\"https://pan.quark.cn/s/q?pwd=1234\">下载</a><a href=\"https://www.123684.com/s/r?pwd=short\">资源</a></p><p>密码: efgh <a href=\"https://115cdn.com/s/u\">下载</a><a href=\"https://example.org/\">导航</a></p></div>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "kkv-31",
+      "channel": "",
+      "datetime": "2025-03-22T12:33:11+08:00",
+      "title": "仙逆 & 合集",
+      "content": "简介 & 更新",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/q?pwd=1234",
+          "password": "1234",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "123",
+          "url": "https://www.123684.com/s/r?pwd=short",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "115",
+          "url": "https://115cdn.com/s/u",
+          "password": "efgh",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

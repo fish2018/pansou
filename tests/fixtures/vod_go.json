@@ -1,0 +1,107 @@
+{
+  "html": "<div class=\"module-search-item\"><div class=\"video-info-header\"><h3><a href=\"/index.php/vod/detail/id/123.html\"> 仙逆 4K </a></h3><b class=\"video-info-remarks\">连载</b></div><div class=\"module-item-pic\"><img data-src=\"cover.jpg\"></div><i class=\"video-serial\">更新至8</i><div class=\"video-info-aux\"><span class=\"tag-link\"><a>冒险</a><a>玄幻</a></span></div><div class=\"video-info-items\"><span class=\"video-info-itemtitle\">分类</span><span class=\"video-info-item video-info-actor\">动漫</span></div><div class=\"video-info-items\"><span class=\"video-info-itemtitle\">导演</span><span class=\"video-info-item video-info-actor\"><a>李四</a></span></div><div class=\"video-info-items\"><span class=\"video-info-itemtitle\">主演</span><span class=\"video-info-item video-info-actor\"><a>甲</a><a>乙</a><a>丙</a><a>丁</a></span></div><div class=\"video-info-items\"><span class=\"video-info-itemtitle\">剧情</span><span class=\"video-info-item video-info-actor\"> 首次 &amp; 重逢 </span></div><div class=\"video-info-items\"><span class=\"video-info-itemtitle\">年份</span><span class=\"video-info-item video-info-actor\">2026</span></div></div><div class=\"module-search-item\"><div class=\"video-info-header\"><h3><a href=\"/missing\">无效</a></h3></div></div>",
+  "detail": "<div class=\"mobile-play\"><img class=\"lazyload\" data-src=\"poster.jpg\"></div><div id=\"download-list\"><div class=\"module-row-one\"><i data-clipboard-text=\"https://pan.baidu.com/s/1Ab?pwd=1234\"></i><a href=\"https://pan.baidu.com/s/1Ab?pwd=1234\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"https://115cdn.com/s/a\"></i><a href=\"https://115cdn.com/s/a\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"https://www.123865.com/s/ABC\"></i><a href=\"https://www.123865.com/s/ABC\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"https://drive.uc.cn/s/a?foo=1\"></i><a href=\"https://drive.uc.cn/s/a?foo=1\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"javascript:void(0)\"></i><a href=\"javascript:void(0)\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"https://example.com/s/bad\"></i><a href=\"https://example.com/s/bad\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"></i><a href=\"magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div><div class=\"module-row-one\"><i data-clipboard-text=\"ed2k://|file|filename|123|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|/\"></i><a href=\"ed2k://|file|filename|123|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|/\"></a><a href=\"https://pan.quark.cn/s/XYZ\"></a></div></div>",
+  "huban": [
+    {
+      "message_id": "",
+      "unique_id": "huban-123",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "仙逆 4K",
+      "content": "分类: 动漫 | 导演: 李四 | 主演: 甲乙丙丁 | 质量: 连载 | 剧情: 首次 & 重逢",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/1Ab?pwd=1234",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "115",
+          "url": "https://115cdn.com/s/a",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "123",
+          "url": "https://www.123865.com/s/ABC",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/a?foo=1",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "ed2k",
+          "url": "ed2k://|file|filename|123|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|/",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "2026"
+      ],
+      "images": [
+        "poster.jpg"
+      ]
+    }
+  ],
+  "muou": [
+    {
+      "message_id": "",
+      "unique_id": "muou-123",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "仙逆 4K",
+      "content": "【更新至8】\n导演：李四\n主演：甲、乙、丙等\n首次 & 重逢",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/1Ab?pwd=1234",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/XYZ",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/a?foo=1",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "ed2k",
+          "url": "ed2k://|file|filename|123|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|/",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "冒险",
+        "玄幻"
+      ],
+      "images": [
+        "poster.jpg"
+      ]
+    }
+  ]
+}

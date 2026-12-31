@@ -1,0 +1,46 @@
+{
+  "detail": "<div class=\"archive-hero-bg\" data-bg=\"//cdn.example.org/cover.jpg\"></div><article class=\"post-content\"><p>仙逆  4K </p><p><a href=\"https://pan.quark.cn/g/Q8\">夸克</a> 提取码：q123 </p><p><a href=\"https://pan.baidu.com/s/1x-2\">百度</a> 密码: b456 </p><p><a href=\"magnet:?xt=urn:btih:ABCDEF123&amp;dn=movie\">磁力</a></p><img src=\"https://cdn.example.org/cover.jpg\"><p> 剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情 https://drive.uc.cn/s/u789 </p></article>",
+  "html": "<article class=\"post-item item-grid\"><h2 class=\"entry-title\"><a href=\"https://dyyjpro.com/173.html\"> 仙逆   高清 </a></h2><span class=\"meta-cat-dot\"><a>动漫</a></span><time class=\"pub-date\" datetime=\"2025-05-01T08:22:11+08:00\"></time></article>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "dyyjpro-173",
+      "channel": "",
+      "datetime": "2025-05-01T08:22:11+08:00",
+      "title": "仙逆 高清",
+      "content": "仙逆 4K 夸克 提取码：q123 百度 密码: b456 磁力 剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情剧情 https://drive.uc.cn/s/u789",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/g/Q8",
+          "password": "q123",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/1x-2",
+          "password": "b456",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:ABCDEF123",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/u789",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "动漫"
+      ],
+      "images": [
+        "https://cdn.example.org/cover.jpg"
+      ]
+    }
+  ]
+}

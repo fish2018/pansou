@@ -1,0 +1,23 @@
+{
+  "pages": {
+    "/api/search": "{\"code\": 200, \"data\": [{\"unique_id\": \"quarkres-123\", \"title\": \"三体\", \"content\": \"三体 4K\", \"datetime\": \"2026-12-19T05:00:00.120Z\", \"links\": [{\"type\": \"quark\", \"url\": \"https://pan.quark.cn/s/example\", \"password\": \"abcd\"}, {\"url\": \"https://example.org/s/other\"}]}, {\"unique_id\": \"drop\", \"links\": []}]}"
+  },
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "quarkres-123",
+      "channel": "",
+      "datetime": "2026-12-19T05:00:00.12Z",
+      "title": "三体",
+      "content": "三体 4K",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/example",
+          "password": "abcd",
+          "datetime": "2026-12-19T05:00:00.12Z"
+        }
+      ]
+    }
+  ]
+}

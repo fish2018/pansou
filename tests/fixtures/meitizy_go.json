@@ -1,0 +1,93 @@
+{
+  "response": {
+    "total": 5,
+    "data": [
+      {
+        "id": 1,
+        "title": "猫 Cat",
+        "content": "狗",
+        "link": " https://pan.quark.cn/s/example?password=b&pwd=a ",
+        "link_type": "ALIPAN",
+        "tags": "A,B",
+        "created_at": "2026-12-10 12:30:00"
+      },
+      {
+        "id": 2,
+        "title": "CAT 狗",
+        "link": "https://123592.com/s/test?passcode=abcd",
+        "link_type": "unknown",
+        "created_at": "invalid",
+        "updated_at": "2026-12-10"
+      },
+      {
+        "id": 3,
+        "title": "Cat 狗",
+        "link": "https://example.org/test?code=ab%2Bcd",
+        "created_at": "2026-12-10T11:00:01.1000+08:00"
+      },
+      {
+        "id": 4,
+        "title": "Cat 狗",
+        "link": "relative/path"
+      },
+      {
+        "id": 5,
+        "title": "cat",
+        "link": "https://example.org/"
+      }
+    ]
+  },
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "meitizy-1",
+      "channel": "",
+      "datetime": "2026-12-10T12:30:00Z",
+      "title": "猫 Cat",
+      "content": "狗",
+      "links": [
+        {
+          "type": "aliyun",
+          "url": "https://pan.quark.cn/s/example?password=b&pwd=a",
+          "password": "a",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "A,B"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "meitizy-2",
+      "channel": "",
+      "datetime": "2026-12-10T00:00:00Z",
+      "title": "CAT 狗",
+      "content": "",
+      "links": [
+        {
+          "type": "123",
+          "url": "https://123592.com/s/test?passcode=abcd",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "meitizy-3",
+      "channel": "",
+      "datetime": "2026-12-10T11:00:01.1+08:00",
+      "title": "Cat 狗",
+      "content": "",
+      "links": [
+        {
+          "type": "others",
+          "url": "https://example.org/test?code=ab%2Bcd",
+          "password": "ab+cd",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="817" height="344" viewBox="0 0 817 344" role="img" aria-labelledby="pansou-title">
+  <title id="pansou-title">PanSou</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #wordmark { fill: #e3edff; }
+      #divider { stroke: #43526c; }
+      #tagline { fill: #acbcd4; }
+    }
+  </style>
+
+  <svg x="40" y="29" width="286" height="286" viewBox="21 16.5 320 320">
+    <defs>
+      <linearGradient id="ps-west" gradientUnits="userSpaceOnUse" x1="114" y1="46" x2="49" y2="243">
+        <stop stop-color="#6da0c9"/>
+        <stop offset=".36" stop-color="#5479d3"/>
+        <stop offset=".61" stop-color="#486dc6"/>
+        <stop offset=".69" stop-color="#4163b9"/>
+        <stop offset=".69" stop-color="#30498d"/>
+        <stop offset="1" stop-color="#263b7c"/>
+      </linearGradient>
+      <linearGradient id="ps-gold" gradientUnits="userSpaceOnUse" x1="259" y1="48" x2="236" y2="163">
+        <stop stop-color="#dfaf60"/>
+        <stop offset="1" stop-color="#ca9254"/>
+      </linearGradient>
+      <linearGradient id="ps-east" gradientUnits="userSpaceOnUse" x1="304" y1="175" x2="278" y2="267">
+        <stop stop-color="#74aac3"/>
+        <stop offset="1" stop-color="#547db1"/>
+      </linearGradient>
+      <linearGradient id="ps-south">
+        <stop stop-color="#233571"/>
+        <stop offset=".48" stop-color="#2b4082"/>
+        <stop offset="1" stop-color="#405e99"/>
+      </linearGradient>
+      <linearGradient id="ps-rim" gradientUnits="userSpaceOnUse" x1="154" y1="55" x2="72" y2="275">
+        <stop stop-color="#93c6e1"/>
+        <stop offset=".48" stop-color="#76a0e5"/>
+        <stop offset=".72" stop-color="#4667bc"/>
+        <stop offset="1" stop-color="#4160b0"/>
+      </linearGradient>
+      <clipPath id="ps-compass">
+        <path d="M69.2 257 A137.8 137.4 0 0 1 259.4 63.6 Q245.6 71.3 231.9 81.4 A108.2 107.8 0 0 0 90.7 236 Z
+                 M305 116.7 A137.8 137.4 0 0 1 288.7 262 L282.5 247.8 270.9 236.3 A108.2 107.8 0 0 0 283.4 142 Q295.9 132.4 305 116.7 Z
+                 M264.8 285.5 A137.8 137.4 0 0 1 103.2 290 L124.3 268.4 A108.2 107.8 0 0 0 238.9 267.5 L250.7 279.1 Z"/>
+      </clipPath>
+      <linearGradient id="ps-grip" gradientUnits="userSpaceOnUse" x1="84" y1="249" x2="68" y2="312">
+        <stop stop-color="#3b5b9b"/>
+        <stop offset="1" stop-color="#2a4181"/>
+      </linearGradient>
+      <linearGradient id="ps-glass" gradientUnits="userSpaceOnUse" x1="127" y1="97" x2="211" y2="248">
+        <stop stop-color="#4263a0"/>
+        <stop offset=".5" stop-color="#314b8a"/>
+        <stop offset="1" stop-color="#233570"/>
+      </linearGradient>
+      <linearGradient id="ps-bevel" gradientUnits="userSpaceOnUse" x1="163" y1="149" x2="245" y2="198">
+        <stop stop-color="#21336c"/>
+        <stop offset=".54" stop-color="#2c4382"/>
+        <stop offset="1" stop-color="#41609b"/>
+      </linearGradient>
+      <linearGradient id="ps-glint" gradientUnits="userSpaceOnUse" x1="138" y1="110" x2="235" y2="244">
+        <stop stop-color="#8cc4df"/>
+        <stop offset=".37" stop-color="#557eb2"/>
+        <stop offset=".67" stop-color="#4165a4"/>
+        <stop offset="1" stop-color="#7eb8ce"/>
+      </linearGradient>
+      <clipPath id="ps-lens">
+        <path d="M219 90.2 A94.75 94.3 0 1 0 273 154.3 Q263.9 164.3 253.6 170.9 A72.95 72.48 0 1 1 200.8 106.8 Q208 98.5 219 90.2 Z"/>
+      </clipPath>
+      <linearGradient id="ps-needle" gradientUnits="userSpaceOnUse" x1="211" y1="205" x2="290" y2="279">
+        <stop stop-color="#dfb364"/>
+        <stop offset=".51" stop-color="#e7c775"/>
+        <stop offset="1" stop-color="#d7a456"/>
+      </linearGradient>
+      <linearGradient id="ps-vane" gradientUnits="userSpaceOnUse" x1="226" y1="87" x2="187" y2="198">
+        <stop stop-color="#719dd6"/>
+        <stop offset=".53" stop-color="#5279d1"/>
+        <stop offset="1" stop-color="#3955a4"/>
+      </linearGradient>
+      <linearGradient id="ps-sky" gradientUnits="userSpaceOnUse" x1="259" y1="77" x2="226" y2="132">
+        <stop stop-color="#80bdd0"/>
+        <stop offset="1" stop-color="#608aca"/>
+      </linearGradient>
+      <linearGradient id="ps-quill" gradientUnits="userSpaceOnUse" x1="294" y1="39" x2="196" y2="207">
+        <stop stop-color="#5982b3"/>
+        <stop offset=".28" stop-color="#3e5e9b"/>
+        <stop offset=".73" stop-color="#314a8e"/>
+        <stop offset="1" stop-color="#23346d"/>
+      </linearGradient>
+      <linearGradient id="ps-barbs" gradientUnits="userSpaceOnUse" x1="283" y1="115" x2="257" y2="173">
+        <stop stop-color="#6c9bcd"/>
+        <stop offset=".58" stop-color="#557cd5"/>
+        <stop offset="1" stop-color="#4668c1"/>
+      </linearGradient>
+      <clipPath id="ps-upper">
+        <path d="M167.3 191 C166.3 165 175 141 193 121.6 Q191.2 134 193.6 147.1 C198.8 117.7 201.9 106.6 262.6 70 Q258 82.7 256 95.8 C262.8 79 268.2 68.2 275.6 63.1 Q307 42.3 320.1 22.1 C309 57.5 286.4 82.2 254.5 106.8 C222.6 131.4 193.7 152.4 167.3 191 Z"/>
+      </clipPath>
+      <clipPath id="ps-lower">
+        <path d="M149.4 234.9 C171.2 184.6 205.3 151.9 247.3 117.1 C285.3 85.6 307.1 65.6 320.1 22.1 C326.1 49.8 321.8 68.2 313.7 85.2 C310.5 91.8 292.1 103.1 278.4 108.1 Q293.5 105.9 306.2 101.5 C282 141.4 277 139.7 244.5 145.4 Q258.4 147.6 271 146.4 C248.5 173.6 236.4 170.2 212.6 173.4 Q225.1 176.1 238.6 176.1 C223 192.5 202.9 191.7 185.2 196.7 Q178.8 198.5 175.8 202.8 Q168.4 214.7 163.7 226.5 Q155.7 230.2 149.4 234.9 Z"/>
+      </clipPath>
+    </defs>
+
+    <!-- Segmented compass rim -->
+    <g clip-path="url(#ps-compass)">
+      <path fill="url(#ps-west)" d="M38 34H182V266H38Z"/>
+      <path fill="url(#ps-gold)" d="M181 34H323V177H181Z"/>
+      <path fill="url(#ps-east)" d="M267 176.5H323V264H267Z"/>
+      <path fill="url(#ps-south)" d="M96 265H266V319H96Z"/>
+      <path fill="#162861" opacity=".26" d="M173 29 148 78H181V29Z M60 54 109 74.8 131 97 98 124 77.8 103.3Z M35 168 83 145V209L35 187Z M149 277 171 322H192L214 277Z M279 207 324 186V177H279Z"/>
+      <path fill="#995632" opacity=".34" d="M184 30H195L214 79H185Z M277 144 307 114 310 126 288 150 322 163V177H277Z"/>
+      <g fill="none" stroke-width="3.4">
+        <path stroke="url(#ps-rim)" d="M181 54.3 A122.6 122.2 0 0 0 181 298.7"/>
+        <path stroke="#edca78" d="M181 54.3 A122.6 122.2 0 0 1 303.5 176.5"/>
+        <path stroke="#7eb8cf" d="M303.5 176.5 A122.6 122.2 0 0 1 267.6 262.9"/>
+        <path stroke="#587fb3" d="M267.6 262.9 A122.6 122.2 0 0 1 181 298.7"/>
+      </g>
+    </g>
+
+    <!-- Compass points -->
+    <path fill="#80bbce" d="M181 20.5 201.2 70.6 A108.2 107.8 0 0 0 160.8 70.6Z"/>
+    <path fill="#699dc0" d="M181 20.5 201.2 70.6 A108.2 107.8 0 0 0 181 68.7Z"/>
+    <path fill="#4665b6" d="M24.8 176.5 74.6 156.3 A108.2 107.8 0 0 0 74.6 196.7Z"/>
+    <path fill="#5e86df" d="M24.8 176.5 74.6 156.3 A108.2 107.8 0 0 0 72.7 176.5Z"/>
+    <path fill="#405fab" d="M181 332.5 160.8 282.4 A108.2 107.8 0 0 0 201.2 282.4Z"/>
+    <path fill="#557bd6" d="M181 332.5 160.8 282.4 A108.2 107.8 0 0 0 181 284.3Z"/>
+    <path fill="#71a7c1" d="M337.2 176.5 287.2 196.7 A108.2 107.8 0 0 0 287.2 156.3Z"/>
+    <path fill="#deaf60" d="M337.2 176.5 289.1 176.5 A108.2 107.8 0 0 0 287.2 156.3Z"/>
+    <path fill="#5c88c1" d="M67.5 64.1 103.9 79.9 168.6 145.6 Q162.1 160.5 161 178.1 L83.2 100.2Z"/>
+    <path fill="#7eb9cd" d="M67.5 64.1 103.9 79.9 168.6 145.6 Q165.2 153.3 163.7 160.4Z"/>
+    <path fill="#213975" opacity=".16" d="M112 129.3 132.6 109.2 168.6 145.6 Q162.1 160.5 161 178.1Z"/>
+    <path fill="#7ab4c9" d="M134 130.7 144.4 120.5 168.6 145.6 Q165.2 153.3 163.7 160.4Z"/>
+
+    <!-- Magnifier -->
+    <path fill="#5075b1" d="M94.6 250.8 114.1 231.4 129 246.2 109.6 265.7Z"/>
+    <path fill="#6b9bcb" d="M94.6 250.8 114.1 231.4 121.7 238.9 102.2 258.3Z"/>
+    <path fill="#24366d" d="M50.1 309.7 A16.1 16.1 0 0 1 50.1 286.9 L88.2 249 Q94 243.3 100.2 248.8 L111.2 259.7 Q117 265.3 111.2 271.1 L72.9 309.7 A16.1 16.1 0 0 1 50.1 309.7Z"/>
+    <path fill="url(#ps-grip)" d="M50.1 309.7 A16.1 16.1 0 0 1 50.1 286.9 L88.2 249 Q94 243.3 100.2 248.8 L105.7 254.2Z"/>
+    <path fill="none" stroke="#6288c0" stroke-width="4" stroke-linecap="round" d="M56.9 291.1 91.9 256.2"/>
+    <g clip-path="url(#ps-lens)">
+      <ellipse fill="url(#ps-glass)" cx="180.9" cy="176.5" rx="96" ry="96"/>
+      <ellipse fill="url(#ps-bevel)" cx="180.9" cy="176.5" rx="83.1" ry="82.5"/>
+      <ellipse fill="none" stroke="url(#ps-glint)" stroke-width="3" cx="180.9" cy="176.5" rx="83.1" ry="82.5"/>
+      <path fill="#15295d" opacity=".37" d="M246 179 278 151 265 145 242 160Z M210 242 231 263 264 237 241 215Z"/>
+    </g>
+
+    <!-- Gold needle -->
+    <path fill="#c38f52" d="M185.9 202.1 Q204.9 199.6 218.3 195.5 L277.4 253.3 293.1 290.1 256.2 274.2Z"/>
+    <path fill="url(#ps-needle)" d="M201.8 199.5 Q210.5 198 218.3 195.5 L277.4 253.3 293.1 290.1Z"/>
+    <path fill="#d4a156" opacity=".63" d="M242.2 218.9 277.4 253.3 293.1 290.1Z"/>
+    <path fill="#98572f" opacity=".33" d="M185.9 202.1 Q204.9 199.6 218.3 195.5 L225.2 202.3 Q210.8 206.7 193.7 210.1Z"/>
+
+    <!-- The gap between the two vanes is transparent. -->
+    <g clip-path="url(#ps-upper)">
+      <path fill="url(#ps-vane)" d="M164 17H324V194H164Z"/>
+      <path fill="url(#ps-sky)" d="M214 144 Q214 116 225 95 L269 57 255 118Z"/>
+      <path fill="#a3cee9" opacity=".57" d="M214 142 C215 110 226 105 241 91 Q233 112 221 142Z"/>
+      <path fill="#4469a3" opacity=".46" d="M242 123 Q250 85 263 69 L263 94 254 116Z"/>
+      <path fill="#7db9cc" d="M251 115 Q259 79 273 59 L322 17 314 57Z"/>
+      <path fill="#a1d0e5" opacity=".75" d="M268 89 277 57 286 53 Q281 72 268 89Z"/>
+    </g>
+    <g clip-path="url(#ps-lower)">
+      <path fill="url(#ps-quill)" d="M146 19H326V238H146Z"/>
+      <path fill="#628cc1" opacity=".42" d="M264 101 Q311 81 323 61 L326 16 313 14Z"/>
+      <path fill="#233570" opacity=".49" d="M148 240 C181 171 259 127 305 55 L290 47 138 214Z"/>
+      <path fill="#5077ad" d="M244 133 Q260 111 278.4 108.1 L314 96 293 126Z"/>
+      <path fill="url(#ps-barbs)" d="M204 166 C239 128 244 122 258 120 Q282 117 305 108 L286 142 273 147 C249 166 226 157 204 166Z"/>
+      <path fill="#74a6d2" opacity=".65" d="M222 146 Q239 124 258 120 Q282 117 296 112 C274 130 251 140 222 146Z"/>
+    </g>
+  </svg>
+
+  <g transform="translate(363 113)">
+    <g id="wordmark" fill="#192a50" fill-rule="evenodd">
+      <path d="M.7 85.2V1.2H36C54.4 1.2 64.9 12.1 64.9 28.1S53.8 55.1 35.4 55.1H19.1V85.2Z
+               M19.1 40.5H33.5C41.7 40.5 46.5 35.9 46.5 28.1S41.7 15.8 33.5 15.8H19.1Z"/>
+      <path d="M70.7 67.6C70.7 55.5 80.1 48.7 96.5 47.6L109.8 46.7V43.4C109.8 37.4 106 34.2 99.5 34.2
+               C93.9 34.2 90 36.8 89.2 41.5H73C73.8 28.8 84.1 20.7 100.2 20.7C117.1 20.7 126.8 28.9 126.8 42.9
+               V85.2H110.6V78.1H110.2C106.6 83.6 99.6 86.7 91.9 86.7C79.5 86.7 70.7 79.2 70.7 67.6Z
+               M109.8 57.1L98.9 57.9C91.9 58.4 88.1 61.2 88.1 66.1C88.1 70.9 92 73.8 97.6 73.8
+               C104.4 73.8 109.8 69.1 109.8 62.7Z"/>
+      <path d="M140.5 85.2V22.1H157.2V30.4H157.6C161 24.1 167.7 20.7 175.8 20.7C189.8 20.7 197.3 29.5 197.3 44.4
+               V85.2H179.8V47.9C179.8 39.7 176.3 35.1 169.2 35.1C162.2 35.1 158 40.3 158 48.1V85.2Z"/>
+      <path d="M207.5 60.5H225.5C226.5 68.3 232.4 72.5 241.7 72.5C250.4 72.5 255.6 68.6 255.6 62.5
+               C255.6 57.3 252 54.4 243.2 52.3L231.9 49.6C217.2 46.2 209.9 38.5 209.9 26.2
+               C209.9 10.8 222.5 0.2 241.3 0.2C260.1 0.2 272 9.8 272.3 25.1H254.6C253.9 18.3 248.9 14.4 240.9 14.4
+               C233.2 14.4 228.3 18.2 228.3 23.8C228.3 28.6 232.1 31.6 240.5 33.6L251.8 36.3
+               C267.1 39.9 274.3 47 274.3 59.7C274.3 76.3 261.4 86.9 241.2 86.9C220.8 86.9 208.3 77.4 207.5 60.5Z"/>
+      <path d="M281.5 53.7C281.5 33.4 293.8 20.7 313 20.7S344.5 33.4 344.5 53.7S332.2 86.7 313 86.7S281.5 74 281.5 53.7Z
+               M299.3 53.7C299.3 65.9 304.2 73.1 313 73.1S326.7 65.9 326.7 53.7S321.8 34.3 313 34.3S299.3 41.5 299.3 53.7Z"/>
+      <path d="M354.6 22.1H372.1V59.4C372.1 67.6 375.6 72.2 382.7 72.2C389.7 72.2 393.9 67 393.9 59.2V22.1H411.4V85.2
+               H394.7V76.9H394.3C390.9 83.2 384.2 86.7 376.1 86.7C362.1 86.7 354.6 77.8 354.6 62.9Z"/>
+    </g>
+    <path id="divider" d="M0 106H412" stroke="#cdd6df" stroke-width="2"/>
+    <text id="tagline" x="206" y="138" text-anchor="middle" textLength="412" lengthAdjust="spacingAndGlyphs"
+          font-family="Arial, Helvetica, sans-serif" font-size="19" fill="#56667b">OPEN SOURCE DISTRIBUTED SEARCH ENGINE</text>
+  </g>
+</svg>

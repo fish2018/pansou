@@ -1,0 +1,40 @@
+{
+  "detail": "{\"display_url\":\"https://pan.baidu.com/s/123?code=%61b12\",\"share\":{\"title\":\"仙逆 全集\"}}",
+  "events": ": hello\r\n\r\nevent: snapshot\r\ndata: {\"merged_by_type\":\r\ndata: {\"quark\":[{\"stream_key\":\"q1\",\"share_ref\":\"ref1\",\"note\":\"仙逆 4K\",\"source\":\"电影\",\"datetime\":\"2025-01-02 03:04:05\"}],\"baidu\":[{\"share_ref\":\"key+1\",\"keyword\":\"仙逆\",\"datetime\":\"2026-03-01T01:02:03+08:00\"}]}}\r\n\r\nevent: progress\ndata: {}\n\ndata: {\"merged_by_type\":{\"quark\":[{\"stream_key\":\"q1\",\"url\":\"https://pan.quark.cn/s/abc?pwd=hell\",\"password\":\"base\"}]}}",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "miosou-96ba1edbfd23248c",
+      "channel": "",
+      "datetime": "2025-01-02T03:04:05Z",
+      "title": "仙逆 4K",
+      "content": "来源: 电影 | 分享索引: ref1",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/abc?pwd=hell",
+          "password": "base",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 4K"
+        }
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "miosou-36ed070d80e3e1e2",
+      "channel": "",
+      "datetime": "2026-03-01T01:02:03+08:00",
+      "title": "仙逆 全集",
+      "content": "分享索引: key+1 | 关键词: 仙逆",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/123?code=%61b12",
+          "password": "ab12",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 全集"
+        }
+      ]
+    }
+  ]
+}

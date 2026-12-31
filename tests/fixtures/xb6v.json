@@ -1,0 +1,23 @@
+{
+  "listing": "<ul id=\"post_container\"><li class=\"post\"><h2><a href=\"/film/71.html\" rel=\"bookmark\"><font color=\"red\">星球</font> 探索</a></h2><span class=\"info_date\">2025-01-02</span></li><li class=\"post\"><h2><a rel=\"bookmark\" href=\"https://other.invalid/99.html\">外站</a></h2></li></ul>",
+  "detail": "<a href=\"magnet:?dn=sidebar\">边栏</a><div id=\"post_content\"><p>示例简介</p><table><tr><td>磁力：<a href=\"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=sample\">样片</a><a href=\"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=sample\">重复</a></td></tr></table></div>",
+  "results": [
+    {
+      "message_id": "xb6v-71-0123456789abcdef0123456789abcdef01234567-ac4d603e",
+      "unique_id": "xb6v-71-0123456789abcdef0123456789abcdef01234567-ac4d603e",
+      "channel": "",
+      "datetime": "2025-01-02T00:00:00Z",
+      "title": "星球 探索 - 样片",
+      "content": "示例简介",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=sample",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "星球 探索"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+name: Rust contracts
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: fish2018/pansou
+          ref: 221665fb2c9279f22af4684ea2d8c0c331eac1cc
+          path: go-baseline
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.25.14'
+          cache-dependency-path: go-baseline/go.sum
+      - name: Build the Go baseline
+        working-directory: go-baseline
+        run: CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/pansou-go" .
+      - name: Install Rust
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting and bounded HTTP entry points
+        run: |
+          cargo +1.100.0 fmt --all -- --check
+          cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings -D clippy::disallowed_methods
+          cargo +1.100.0 clippy --locked --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::disallowed_methods
+      - name: Run workspace tests
+        run: cargo +1.100.0 test --locked --workspace
+      - name: Replay Go and Rust HTTP contracts
+        run: |
+          cargo +1.100.0 build --locked --bin pansou
+          python3 tests/http_contract.py "$RUNNER_TEMP/pansou-go" target/debug/pansou --https-fixtures

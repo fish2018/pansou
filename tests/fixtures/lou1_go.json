@@ -1,0 +1,39 @@
+{
+  "pages": {
+    "/search/api/search.php": "{\"ok\": true, \"data\": {\"hits\": [{\"subject\": \"  仙逆  \", \"thread_url\": \"thread-345.htm\"}, {\"subject\": \"\", \"thread_url\": \"thread-123.htm\"}]}}",
+    "/thread-345.htm": "\u003cmeta name=\"description\" content=\"仙逆 剧情简介\"\u003e\u003col class=\"breadcrumb\"\u003e\u003cli\u003e\u003ca\u003e首页\u003c/a\u003e\u003ca\u003e国漫\u003c/a\u003e\u003c/li\u003e\u003c/ol\u003e\u003cdiv class=\"card-thread\"\u003e\u003cspan class=\"date\"\u003e2026-09-14T13:01:45+08:00\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"message\" isfirst=\"1\"\u003e\u003cscript\u003ehttps://pan.quark.cn/s/ad\u003c/script\u003e\u003cp\u003e\u003ca href=\"attach-download-17436.htm\"\u003e附件\u003c/a\u003e\u003c/p\u003e\u003cp\u003e资源\u003c/p\u003e\u003cp\u003e\u003ca href=\"https://pan.quark.cn/s/abc?pwd=ZZZZ\" title=\"提取码：A123\"\u003e夸克\u003c/a\u003e\u003c/p\u003e\u003cp\u003e密码：abcd\u003c/p\u003e\u003cp\u003e https://pan.baidu.com/s/a?pwd=5678 \u003c/p\u003e\u003c/div\u003e\u003cdiv class=\"message\"\u003e\u003ca href=\"https://pan.quark.cn/s/reply\"\u003e回复\u003c/a\u003e\u003c/div\u003e"
+  },
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "lou1-345",
+      "channel": "",
+      "datetime": "2026-09-14T13:01:45+08:00",
+      "title": "仙逆",
+      "content": "仙逆 剧情简介",
+      "links": [
+        {
+          "type": "others",
+          "url": "http://www.1lou.me/attach-download-17436.htm",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/abc",
+          "password": "A123",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/a?pwd=5678",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "国漫"
+      ]
+    }
+  ]
+}

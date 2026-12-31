@@ -1,0 +1,146 @@
+{
+  "response": {
+    "code": 0,
+    "data": [
+      {
+        "unique_id": " ikantv-7 ",
+        "message_id": "007",
+        "channel": "wrong",
+        "title": "猫 Cat",
+        "content": "狗 +",
+        "datetime": "2026-05-03T12:40:50.123000+08:00",
+        "tags": null,
+        "images": [
+          "poster"
+        ],
+        "links": [
+          {
+            "type": " BAIDU ",
+            "url": " https://pan.baidu.com/s/abc?pwd=test ",
+            "work_title": "素材"
+          },
+          {
+            "type": "UC",
+            "url": "https://drive.uc.cn/s/q",
+            "datetime": "2025-01-01T00:00:00Z",
+            "password": "1234"
+          },
+          {
+            "type": "magnet",
+            "url": "magnet:?xt=urn:btih:abc"
+          },
+          {
+            "type": "ED2K",
+            "url": "ED2K://|file|test|1|abc|/"
+          },
+          {
+            "type": "unsupported",
+            "url": "https://example.org/"
+          },
+          {
+            "type": "uc",
+            "url": "ftp://host/s"
+          }
+        ]
+      },
+      {
+        "message_id": " 8 ",
+        "title": "CAT 狗",
+        "datetime": "bad",
+        "tags": [
+          "电影"
+        ],
+        "images": null,
+        "links": [
+          {
+            "type": "quark",
+            "url": "https://pan.quark.cn/s/x"
+          }
+        ]
+      },
+      {
+        "unique_id": "9",
+        "title": "cat",
+        "links": [
+          {
+            "type": "uc",
+            "url": "https://drive.uc.cn/s/y"
+          }
+        ]
+      },
+      {
+        "title": "cat 狗",
+        "links": [
+          {
+            "type": "uc",
+            "url": "https://drive.uc.cn/s/y"
+          }
+        ]
+      },
+      {
+        "unique_id": "10",
+        "title": "cat 狗",
+        "links": null
+      }
+    ]
+  },
+  "results": [
+    {
+      "message_id": "007",
+      "unique_id": "ikantv-7",
+      "channel": "",
+      "datetime": "2026-05-03T12:40:50.123+08:00",
+      "title": "猫 Cat",
+      "content": "狗 +",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/abc?pwd=test",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "素材"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/q",
+          "password": "1234",
+          "datetime": "2025-01-01T00:00:00Z"
+        },
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "ed2k",
+          "url": "ED2K://|file|test|1|abc|/",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "images": [
+        "poster"
+      ]
+    },
+    {
+      "message_id": " 8 ",
+      "unique_id": "ikantv-8",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "CAT 狗",
+      "content": "",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/x",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "电影"
+      ]
+    }
+  ]
+}

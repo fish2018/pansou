@@ -1,0 +1,81 @@
+{
+  "pages": {
+    "/detail/123.html": "\u003cdiv class=\"video-info-header\"\u003e\u003ch1 class=\"page-title\"\u003e仙逆 第一季\u003c/h1\u003e\u003c/div\u003e\u003cdiv class=\"module-row-info\"\u003e\u003ca class=\"module-row-text\" href=\"/pdown/cloud.html\" title=\"仙逆.夸克\"\u003e\u003c/a\u003e\u003ca class=\"module-row-text\" href=\"/tdown/one.html\" title=\"仙逆.torren\"\u003e\u003c/a\u003e\u003ca class=\"module-row-text\" href=\"/tdown/one.html\"\u003e\u003c/a\u003e\u003c/div\u003e",
+    "/pdown/cloud.html": "\u003cdiv class=\"video-info-items\"\u003e\u003cspan class=\"video-info-itemtitle\"\u003e更新时间\u003c/span\u003e\u003cdiv class=\"video-info-item\"\u003e2026-09-05\u003c/div\u003e\u003c/div\u003e\u003cp\u003e提取码：QWER \u003c/p\u003e\u003ca href=\"https://pan.quark.cn/s/abc\"\u003e夸克\u003c/a\u003e\u003ca href=\"https://pan.quark.cn/s/abc\"\u003e重复\u003c/a\u003e\u003ca href=\"https://pan.baidu.com/s/a?pwd=1234\"\u003e百度\u003c/a\u003e magnet:?xt=urn:btih:abc123 https://www.mypikpak.com/s/sample ",
+    "/search/仙逆": "\u003cdiv class=\"module-items\"\u003e\u003cdiv class=\"module-item\"\u003e\u003cimg data-src=\"/poster.jpg\"\u003e\u003ca class=\"module-item-title\" href=\"/detail/123.html\" title=\"仙逆\"\u003etitle\u003c/a\u003e\u003cdiv class=\"module-item-caption\"\u003e\u003cspan\u003e2024\u003c/span\u003e\u003cspan\u003e国漫\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"video-text\"\u003e仙逆 简介\u003c/div\u003e\u003c/div\u003e\u003cdiv class=\"module-item\"\u003e\u003ca href=\"/detail/123.html\"\u003e重复\u003c/a\u003e\u003c/div\u003e\u003c/div\u003e",
+    "/tdown/one.html": "\u003cdiv class=\"tinfo\"\u003e\u003ch1 class=\"page-title\"\u003e仙逆.S01.torrent\u003c/h1\u003e\u003c/div\u003e\u003cdiv class=\"video-info-items\"\u003e\u003cspan class=\"video-info-itemtitle\"\u003eHash:\u003c/span\u003e\u003cdiv class=\"video-info-item\"\u003e0123456789ABCDEF0123456789abcdef01234567\u003c/div\u003e\u003c/div\u003e\u003cdiv class=\"video-info-items\"\u003e\u003cspan class=\"video-info-itemtitle\"\u003e种子时间\u003c/span\u003e\u003cdiv class=\"video-info-item\"\u003e2026-08-31 21:36:31 +0800 CST\u003c/div\u003e\u003c/div\u003e"
+  },
+  "results": [
+    {
+      "message_id": "btbtlb-one",
+      "unique_id": "btbtlb-one",
+      "channel": "",
+      "datetime": "2026-08-31T21:36:31+08:00",
+      "title": "仙逆.S01",
+      "content": "仙逆 简介\n资源：仙逆.S01",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 第一季"
+        }
+      ],
+      "tags": [
+        "BT影视",
+        "2024",
+        "国漫"
+      ],
+      "images": [
+        "https://www.btbtlb.com/poster.jpg"
+      ]
+    },
+    {
+      "message_id": "btbtlb-cloud",
+      "unique_id": "btbtlb-cloud",
+      "channel": "",
+      "datetime": "2026-09-05T00:00:00Z",
+      "title": "仙逆.夸克",
+      "content": "仙逆 简介\n资源：仙逆.夸克",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/abc",
+          "password": "QWER",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 第一季"
+        },
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/a?pwd=1234",
+          "password": "1234",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 第一季"
+        },
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:abc123",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 第一季"
+        },
+        {
+          "type": "pikpak",
+          "url": "https://www.mypikpak.com/s/sample",
+          "password": "QWER",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 第一季"
+        }
+      ],
+      "tags": [
+        "BT影视",
+        "2024",
+        "国漫"
+      ],
+      "images": [
+        "https://www.btbtlb.com/poster.jpg"
+      ]
+    }
+  ]
+}

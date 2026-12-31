@@ -1,0 +1,77 @@
+{
+  "pages": [
+    "<div class=\"count\"><strong>9</strong><strong>1/3</strong></div><div class=\"search-list\"><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"cGFuLmJhaWR1LmNvbS9zL2E/cHdkPXF1ZXJ5\" data-code=\"【abcd】\" data-id=\"1\">仙逆 &amp; 特别篇</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"cGFuLnF1YXJrLmNuL3MvYg==\" data-code=\"\" data-id=\"2\">不相关</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div></div>",
+    "<div class=\"count\"><strong>9</strong><strong>2/3</strong></div><div class=\"search-list\"><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"cGFuLmJhaWR1LmNvbS9zL2E/cHdkPXF1ZXJ5\" data-code=\"abcd\" data-id=\"3\">仙逆 重复</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"Ly9wYW4uYmFpZHUuY29tL3MvYT9wd2Q9cXVlcnk\" data-code=\"\" data-id=\"4\">仙逆</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"!!\" data-code=\"\" data-id=\"\">影视</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：仙逆  全集</div><a class=\"copy\" data-code=\"链接: https://drive.uc.cn/s/u 访问码：1234。\"></a></div></div>",
+    "<div class=\"count\"><strong>9</strong><strong>3/3</strong></div><div class=\"search-list\"><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"aHR0cHM6Ly91bmtub3duLmludmFsaWQvcy9mYWtl\" data-code=\"\" data-id=\"5\">仙逆</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div><div class=\"item\"><div class=\"name\"><a class=\"open\" data-url=\"aHR0cHM6Ly8xMTVjZG4uY29tL3Mvc2hhcmU/Y29kZT1oaQ\" data-code=\"\" data-id=\"\">仙逆 最新</a></div><div class=\"atips\">2026-05-26 01:26:21</div><div class=\"atips\">【内容】：简介</div><a class=\"copy\" data-code=\"\"></a></div></div>"
+  ],
+  "results": [
+    {
+      "message_id": "xiaoyu-1",
+      "unique_id": "xiaoyu-1",
+      "channel": "",
+      "datetime": "2026-05-26T01:26:21Z",
+      "title": "仙逆 & 特别篇",
+      "content": "简介",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/a?pwd=query",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 & 特别篇"
+        }
+      ]
+    },
+    {
+      "message_id": "xiaoyu-4",
+      "unique_id": "xiaoyu-4",
+      "channel": "",
+      "datetime": "2026-05-26T01:26:21Z",
+      "title": "仙逆",
+      "content": "简介",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/a?pwd=query",
+          "password": "query",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆"
+        }
+      ]
+    },
+    {
+      "message_id": "xiaoyu-f3bcfacbfd25b4d7",
+      "unique_id": "xiaoyu-f3bcfacbfd25b4d7",
+      "channel": "",
+      "datetime": "2026-05-26T01:26:21Z",
+      "title": "影视",
+      "content": "仙逆 全集",
+      "links": [
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/u",
+          "password": "1234",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "影视"
+        }
+      ]
+    },
+    {
+      "message_id": "xiaoyu-dbf37390fbbe2e7d",
+      "unique_id": "xiaoyu-dbf37390fbbe2e7d",
+      "channel": "",
+      "datetime": "2026-05-26T01:26:21Z",
+      "title": "仙逆 最新",
+      "content": "简介",
+      "links": [
+        {
+          "type": "115",
+          "url": "https://115cdn.com/s/share?code=hi",
+          "password": "hi",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "仙逆 最新"
+        }
+      ]
+    }
+  ]
+}

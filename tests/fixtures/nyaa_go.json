@@ -1,0 +1,49 @@
+{
+  "listing": "<table class=\"torrent-list\"><tbody><tr><td><a title=\"Anime\"></a></td><td colspan=\"2\"><a href=\"/view/42\" title=\"A &amp; B English\">World A &amp; B</a></td><td class=\"text-center\"><a href=\"magnet:?xt=urn:btih:0000000000000000000000000000000000000042&amp;dn=demo\">Link</a></td><td class=\"text-center\"> 512 MiB </td><td class=\"text-center\" data-timestamp=\"1700000000\"></td><td class=\"text-center\"> 11 </td><td class=\"text-center\"> 7 </td><td class=\"text-center\"> 55 </td></tr><tr><td><a title=\"Anime\"></a></td><td colspan=\"2\"><a href=\"/view/53\" title=\"A &amp; B English\"></a></td><td class=\"text-center\"><a href=\"magnet:?xt=urn:btih:0000000000000000000000000000000000000053&amp;dn=demo\">Link</a></td><td class=\"text-center\"> 512 MiB </td><td class=\"text-center\" data-timestamp=\"1700000000\"></td></tr><tr><td><a title=\"Anime\"></a></td><td colspan=\"2\"><a href=\"/view/64\" title=\"A &amp; B English\">Another</a></td><td class=\"text-center\"><a href=\"magnet:?xt=urn:btih:0000000000000000000000000000000000000064&amp;dn=demo\">Link</a></td><td class=\"text-center\"> 512 MiB </td><td class=\"text-center\" data-timestamp=\"1700000000\"></td><td class=\"text-center\"> 11 </td><td class=\"text-center\"> 7 </td><td class=\"text-center\"> 55 </td></tr><tr><td><a title=\"Anime\"></a></td><td colspan=\"2\"><a href=\"/view/no\" title=\"A &amp; B English\">World A &amp; B</a></td><td class=\"text-center\"><a href=\"magnet:?xt=urn:btih:00000000000000000000000000000000000000no&amp;dn=demo\">Link</a></td><td class=\"text-center\"> 512 MiB </td><td class=\"text-center\" data-timestamp=\"1700000000\"></td><td class=\"text-center\"> 11 </td><td class=\"text-center\"> 7 </td><td class=\"text-center\"> 55 </td></tr></tbody></table>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "nyaa-42",
+      "channel": "",
+      "datetime": "2023-11-14T22:13:20Z",
+      "title": "World A & B",
+      "content": "分类: Anime | 大小: 512 MiB | 做种: 11 | 下载: 7 | 完成: 55",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0000000000000000000000000000000000000042&dn=demo",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "Anime",
+        "做种:11",
+        "下载:7",
+        "完成:55"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "nyaa-53",
+      "channel": "",
+      "datetime": "2023-11-14T22:13:20Z",
+      "title": "A & B English",
+      "content": "分类: Anime | 大小: 512 MiB | 做种: 0 | 下载: 0 | 完成: 0",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0000000000000000000000000000000000000053&dn=demo",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "Anime",
+        "做种:0",
+        "下载:0",
+        "完成:0"
+      ]
+    }
+  ]
+}

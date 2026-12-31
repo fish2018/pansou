@@ -1,0 +1,61 @@
+name: Rust binaries
+
+on:
+  push:
+    branches: [main, rust]
+    tags: ['v*', 'rust-v*']
+  pull_request:
+    branches: [main, rust]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-amd64
+          - runner: ubuntu-22.04-arm
+            platform: linux-arm64
+          - runner: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build optimized server
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 build --locked --release --bin pansou
+      - name: Smoke test and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=target/release/pansou
+          file "$binary"
+          PORT=18888 CACHE_ENABLED=false "$binary" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18888/api/health | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"] == "ok"'
+          kill -0 "$pid"
+          archive="pansou-$PLATFORM.tar.gz"
+          COPYFILE_DISABLE=1 tar -cf - LICENSE README.md docs -C target/release pansou | gzip -9 > "$archive"
+          shasum -a 256 "$archive" > "$archive.sha256"
+          shasum -a 256 -c "$archive.sha256"
+          wc -c "$binary" "$archive" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pansou-${{ matrix.platform }}
+          path: |
+            pansou-*.tar.gz
+            pansou-*.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
