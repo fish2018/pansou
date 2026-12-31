@@ -38,8 +38,6 @@ PanSou是一个高性能的网盘资源搜索API服务，支持TG搜索和自定
 ```bash
 git clone https://github.com/fish2018/pansou.git
 cd pansou
-# 过渡期内，默认分支仍为 Go 版时自动切换
-test -f Cargo.toml || git switch rust
 ```
 
 已部署的实例升级前请核对 `/app/cache` 对应的卷名，尤其是账号数据。详见[更换部署目录或 Compose 卷名](docs/系统开发设计文档.md#103-更换部署目录或-compose-卷名)。
