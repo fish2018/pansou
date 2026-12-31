@@ -57,7 +57,7 @@
 
 [常见问题总结](https://github.com/fish2018/pansou/issues/46) · [TG/QQ频道/插件/微博](https://github.com/fish2018/pansou/issues/4)
 
-首次使用请先下载源码。已有本地仓库的朋友，从包含 `Cargo.toml` 和 `Dockerfile` 的项目根目录开始即可。
+GitHub Actions 自动发布 Linux AMD64 和 ARM64 的 Rust 后端镜像。`main` 推送更新 `ghcr.io/fish2018/pansou:latest`，也可按版本标签拉取。使用下方 Compose 方案从源码构建时，请先克隆仓库。
 
 ```bash
 git clone https://github.com/fish2018/pansou.git
@@ -81,15 +81,15 @@ docker compose logs -f pansou
 #### **2、直接使用Docker命令**
 
 ```bash
-# 构建镜像
-docker build -t pansou:local .
+# 拉取镜像
+docker pull ghcr.io/fish2018/pansou:latest
 
 # 启动服务
 docker run -d --name pansou -p 8888:8888 \
   -v pansou-cache:/app/cache \
   -e CHANNELS=tgsearchers7 \
   -e ENABLED_PLUGINS=kkv \
-  pansou:local
+  ghcr.io/fish2018/pansou:latest
 ```
 
 ### 从源码安装
