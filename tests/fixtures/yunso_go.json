@@ -1,0 +1,45 @@
+{
+  "pages": [
+    "<div class=\"layui-card\" data-qid=\"1\"><a onclick=\"open_sid(this)\" id=\"q1\" url=\"https://pan.quark.cn/s/example?\">电影 合集</a></div>",
+    "<div class=\"layui-card\" data-qid=\"2\"><a onclick=\"open_sid(this)\" id=\"q2\" url=\"https://pan.quark.cn/s/example\" pa=\"pw12\"> 电影   合集 </a><div class=\"layui-card-header\">日期 2025-08-06 10:12:03</div><img src=\"/assets/xyso/20500.png\" alt=\"夸克\"><div class=\"layui-card-body\"><span>共 3 个文件</span></div><p class=\"result container p\"> 剧情 &amp;amp; 动画 </p><i class=\"badge\">高清</i><i class=\"badge\">高清</i></div>",
+    "<div class=\"layui-card\" data-qid=\"3\"><a onclick=\"open_sid(this)\" id=\"bd\" url=\"aHR0cHM6Ly9wYW4uYmFpZHUuY29tL3MvYWJjP3B3ZD01Njc4Jm9yZGVyPW9sZA\">电影 备用</a><div class=\"layui-card-body\"><span>N/A</span></div></div>"
+  ],
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "yunso-bd",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "电影 备用",
+      "content": "",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/abc?pwd=5678&order=old",
+          "password": "5678",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "yunso-q2",
+      "channel": "",
+      "datetime": "2025-08-06T10:12:03Z",
+      "title": "电影 合集",
+      "content": "剧情 & 动画\n共 3 个文件\n网盘: 夸克",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/example",
+          "password": "pw12",
+          "datetime": "2025-08-06T10:12:03Z"
+        }
+      ],
+      "tags": [
+        "夸克",
+        "高清"
+      ]
+    }
+  ]
+}

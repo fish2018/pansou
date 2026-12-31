@@ -1,0 +1,21 @@
+[package]
+name = "pansou-cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+pansou-core = { path = "../pansou-core" }
+serde.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+moka = { version = "0.12", features = ["future"] }
+redb = "5.0.1"
+ring = "0.17"
+hex.workspace = true
+postcard = { version = "1.2", features = ["alloc"] }
+lz4_flex = "0.14"
+tracing.workspace = true
+tempfile.workspace = true

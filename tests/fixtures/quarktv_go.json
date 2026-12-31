@@ -1,0 +1,38 @@
+{
+  "pages": {
+    "/": "\u003carticle class=\"excerpt\"\u003e\u003cheader\u003e\u003ch2\u003e\u003ca href=\"https://www.quarktv.com/123.html\"\u003e 仙逆 \u003c/a\u003e\u003c/h2\u003e\u003c/header\u003e\u003ca class=\"focus\"\u003e\u003cimg data-src=\"https://example.org/poster\"\u003e\u003c/a\u003e\u003cp class=\"note\"\u003e摘要\u003c/p\u003e\u003cdiv class=\"meta\"\u003e\u003ca class=\"cat\"\u003e 动漫 \u003c/a\u003e\u003ctime\u003e2026-12-01T10:00:00+08:00\u003c/time\u003e\u003c/div\u003e\u003c/article\u003e",
+    "/123.html": "\u003cdiv class=\"postkit\" data-postid=\"321\"\u003e\u003c/div\u003e\u003cdiv class=\"postkit_art\"\u003e\u003cdiv class=\"intro\"\u003e仙逆\u0026nbsp; 4K\u003c/div\u003e\u003c/div\u003e",
+    "/wp-json/postkit/v1/pan_view": "{\"post_id\": 321, \"resources\": [{\"cls\": \"quark\", \"url\": \"https://pan.quark.cn/s/example?pwd=abcd\", \"qrcode\": \"https://example.org/qr\"}, {\"url\": \"https://pan.quark.cn/s/example?pwd=abcd\"}, {\"cls\": \"ali\", \"url\": \"https://www.alipan.com/s/demo?code=1234\", \"qrcode\": \"https://example.org/qr\"}]}"
+  },
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "quarktv-123",
+      "channel": "",
+      "datetime": "2026-12-01T10:00:00+08:00",
+      "title": "仙逆",
+      "content": "仙逆 4K",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/example?pwd=abcd",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "aliyun",
+          "url": "https://www.alipan.com/s/demo?code=1234",
+          "password": "1234",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "动漫"
+      ],
+      "images": [
+        "https://example.org/poster",
+        "https://example.org/qr"
+      ]
+    }
+  ]
+}

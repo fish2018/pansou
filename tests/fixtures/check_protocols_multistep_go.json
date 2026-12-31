@@ -1,0 +1,288 @@
+{
+  "go_commit": "221665fb2c9279f22af4684ea2d8c0c331eac1cc",
+  "cases": [
+    {
+      "name": "quarkValid",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":null,\"status\":null,\"message\":null,\"data\":{\"stoken\":\"fixture+/=\"}}"
+        },
+        "detail": {
+          "status": 200,
+          "body": "{\"code\":null,\"message\":null,\"data\":{\"list\":[{}],\"share\":{\"status\":null,\"partial_violation\":null},\"is_expire\":null}}"
+        }
+      },
+      "state": "ok",
+      "summary": "链接有效",
+      "normalized_url": "https://pan.quark.cn/s/quarkValid?pwd=2%2B68",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      },
+      "rust_steps": [
+        "token"
+      ]
+    },
+    {
+      "name": "quarkLocked",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":41008,\"status\":null,\"message\":null,\"data\":null}"
+        }
+      },
+      "state": "locked",
+      "summary": "需要提取码",
+      "normalized_url": "https://pan.quark.cn/s/quarkLocked?pwd=2%2B68"
+    },
+    {
+      "name": "quarkMissingToken",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":0,\"data\":{\"stoken\":null}}"
+        }
+      },
+      "state": "uncertain",
+      "summary": "访问令牌缺失",
+      "normalized_url": "https://pan.quark.cn/s/quarkMissingToken?pwd=2%2B68"
+    },
+    {
+      "name": "quarkRemoved",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":41004,\"data\":null}"
+        }
+      },
+      "state": "bad",
+      "summary": "链接失效",
+      "normalized_url": "https://pan.quark.cn/s/quarkRemoved?pwd=2%2B68",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      }
+    },
+    {
+      "name": "quarkExpired",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":null,\"status\":null,\"message\":null,\"data\":{\"stoken\":\"fixture+/=\"}}"
+        },
+        "detail": {
+          "status": 200,
+          "body": "{\"data\":{\"list\":null,\"is_expire\":true}}"
+        }
+      },
+      "state": "bad",
+      "summary": "分享链接已过期",
+      "normalized_url": "https://pan.quark.cn/s/quarkExpired?pwd=2%2B68",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      },
+      "rust_steps": [
+        "token"
+      ]
+    },
+    {
+      "name": "quarkHtml",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 200,
+          "body": "{\"code\":null,\"status\":null,\"message\":null,\"data\":{\"stoken\":\"fixture+/=\"}}"
+        },
+        "detail": {
+          "status": 503,
+          "body": "<html><title>Proxy error</title></html>"
+        }
+      },
+      "state": "bad",
+      "summary": "分享链接无效：文件列表为空",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      },
+      "normalized_url": "https://pan.quark.cn/s/quarkHtml?pwd=2%2B68",
+      "rust_steps": [
+        "token"
+      ]
+    },
+    {
+      "name": "quarkTokenHtml",
+      "disk": "quark",
+      "steps": {
+        "token": {
+          "status": 503,
+          "body": "<html><title>Proxy error</title></html>"
+        }
+      },
+      "state": "uncertain",
+      "summary": "访问令牌缺失",
+      "rust": {
+        "state": "uncertain",
+        "summary": "HTTP状态码: 503"
+      },
+      "normalized_url": "https://pan.quark.cn/s/quarkTokenHtml?pwd=2%2B68"
+    },
+    {
+      "name": "baiduValid",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 200,
+          "body": "{\"errno\":null,\"errmsg\":null,\"randsk\":\"fixture%2B%2F%3D\"}"
+        },
+        "list": {
+          "status": 200,
+          "body": "{\"errno\":null,\"errmsg\":null,\"list\":[{}]}"
+        }
+      },
+      "state": "ok",
+      "summary": "链接有效",
+      "cookie": true,
+      "normalized_url": "https://pan.baidu.com/s/1baiduValid?pwd=2%2B68",
+      "rust": {
+        "state": "uncertain",
+        "summary": ""
+      },
+      "rust_steps": [
+        "verify"
+      ]
+    },
+    {
+      "name": "baiduInit",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 200,
+          "body": "{\"errno\":null,\"errmsg\":null,\"randsk\":\"fixture%2B%2F%3D\"}"
+        },
+        "list": {
+          "status": 200,
+          "body": "{\"errno\":0,\"list\":[{}]}"
+        }
+      },
+      "state": "ok",
+      "summary": "链接有效",
+      "cookie": true,
+      "url": "https://pan.baidu.com/share/init?surl=1baiduInit",
+      "normalized_url": "https://pan.baidu.com/share/init?pwd=2%2B68&surl=1baiduInit",
+      "rust": {
+        "state": "uncertain",
+        "summary": ""
+      },
+      "rust_steps": [
+        "verify"
+      ]
+    },
+    {
+      "name": "baiduWrong",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 200,
+          "body": "{\"errno\":-9,\"errmsg\":null,\"randsk\":null}"
+        }
+      },
+      "state": "locked",
+      "summary": "提取码错误或缺失",
+      "normalized_url": "https://pan.baidu.com/s/1baiduWrong?pwd=2%2B68"
+    },
+    {
+      "name": "baiduNoCookie",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 200,
+          "body": "{\"errno\":0,\"randsk\":null}"
+        },
+        "list": {
+          "status": 200,
+          "body": "{\"errno\":-12,\"list\":null}"
+        }
+      },
+      "state": "locked",
+      "summary": "需要提取码",
+      "normalized_url": "https://pan.baidu.com/s/1baiduNoCookie?pwd=2%2B68",
+      "rust": {
+        "state": "uncertain",
+        "summary": "验证凭据缺失"
+      },
+      "rust_steps": [
+        "verify"
+      ]
+    },
+    {
+      "name": "baiduPublic",
+      "disk": "baidu",
+      "steps": {
+        "list": {
+          "status": 200,
+          "body": "{\"errno\":0,\"list\":[{}]}"
+        }
+      },
+      "state": "ok",
+      "summary": "链接有效",
+      "password": "",
+      "normalized_url": "https://pan.baidu.com/s/1baiduPublic"
+    },
+    {
+      "name": "baiduHtml",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 200,
+          "body": "{\"errno\":null,\"errmsg\":null,\"randsk\":\"fixture%2B%2F%3D\"}"
+        },
+        "list": {
+          "status": 503,
+          "body": "<html><title>Proxy error</title></html>"
+        }
+      },
+      "state": "bad",
+      "summary": "链接失效",
+      "cookie": true,
+      "rust": {
+        "state": "uncertain",
+        "summary": ""
+      },
+      "normalized_url": "https://pan.baidu.com/s/1baiduHtml?pwd=2%2B68",
+      "rust_steps": [
+        "verify"
+      ]
+    },
+    {
+      "name": "baiduVerifyHtml",
+      "disk": "baidu",
+      "steps": {
+        "verify": {
+          "status": 503,
+          "body": "<html><title>Proxy error</title></html>"
+        },
+        "list": {
+          "status": 200,
+          "body": "{\"errno\":-12,\"list\":null}"
+        }
+      },
+      "state": "locked",
+      "summary": "需要提取码",
+      "rust": {
+        "state": "uncertain",
+        "summary": "HTTP状态码: 503"
+      },
+      "rust_steps": [
+        "verify"
+      ],
+      "normalized_url": "https://pan.baidu.com/s/1baiduVerifyHtml?pwd=2%2B68"
+    }
+  ]
+}

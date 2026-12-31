@@ -1,0 +1,39 @@
+[package]
+name = "pansou-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+pansou-cache = { path = "../pansou-cache" }
+pansou-core = { path = "../pansou-core" }
+pansou-net = { path = "../pansou-net" }
+pansou-plugins = { path = "../pansou-plugins" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
+time.workspace = true
+thiserror.workspace = true
+url.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+moka = { version = "0.12", features = ["future", "sync"] }
+md-5.workspace = true
+hex.workspace = true
+sha2.workspace = true
+percent-encoding = "2"
+aes.workspace = true
+cbc.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+async-trait.workspace = true

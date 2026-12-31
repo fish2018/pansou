@@ -1,0 +1,357 @@
+{
+  "go_commit": "221665fb2c9279f22af4684ea2d8c0c331eac1cc",
+  "cases": [
+    {
+      "name": "xml-success",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<shareVO><shareId>42</shareId></shareVO>",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "xml-valid-with-marker",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<shareVO><fileName>ShareNotFound</fileName></shareVO>",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "xml-namespaced",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<x:shareVO xmlns:x=\"urn:cloud\"><x:fileName>demo</x:fileName></x:shareVO>",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "xml-locked",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<error><code>InvalidAccessCode</code><message>访问码错误</message></error>",
+      "state": "locked",
+      "summary": "访问码错误"
+    },
+    {
+      "name": "xml-generic",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<error><code>ServerBusy</code><message>请稍后再试</message></error>",
+      "state": "bad",
+      "summary": "请稍后再试",
+      "rust": {
+        "state": "uncertain",
+        "summary": "请稍后再试"
+      }
+    },
+    {
+      "name": "xml-known",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "<error><code>ShareAuditNotPass</code><message>关闭</message></error>",
+      "state": "bad",
+      "summary": "分享因审核未通过已失效"
+    },
+    {
+      "name": "json-valid",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "{\"shareId\":123,\"fileName\":\"ShareNotFound\"}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "json-known",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "{\"error_code\":\"ShareExpiredError\"}",
+      "state": "bad",
+      "summary": "分享链接已过期"
+    },
+    {
+      "name": "json-explicit",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "{\"error_code\":\"PASS_CODE\",\"res_message\":\"需要访问码\"}",
+      "state": "bad",
+      "summary": "需要访问码",
+      "rust": {
+        "state": "locked",
+        "summary": "需要访问码"
+      }
+    },
+    {
+      "name": "json-locked",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "{\"res_message\":\"请输入访问码\"}",
+      "state": "locked",
+      "summary": "请输入访问码"
+    },
+    {
+      "name": "json-null",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "{\"shareId\":null,\"fileName\":null,\"needAccessCode\":1}",
+      "state": "ok",
+      "summary": "链接有效",
+      "rust": {
+        "state": "locked",
+        "summary": "需要访问码"
+      }
+    },
+    {
+      "name": "plain-invalid",
+      "disk": "tianyi",
+      "status": 200,
+      "body": "分享已过期",
+      "state": "bad",
+      "summary": "链接失效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      }
+    },
+    {
+      "name": "opaque-error",
+      "disk": "tianyi",
+      "status": 503,
+      "body": "service unavailable",
+      "state": "uncertain",
+      "summary": "无法确认链接状态"
+    },
+    {
+      "name": "list-null",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":{\"share_state\":1,\"list\":null}}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "data-null",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":null}",
+      "state": "bad",
+      "summary": "链接状态异常(share_state=0)",
+      "rust": {
+        "state": "uncertain",
+        "summary": "链接状态异常(share_state=0)"
+      }
+    },
+    {
+      "name": "shareinfo-null",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":{\"count\":1,\"shareinfo\":null}}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "list-present",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":{\"list\":[{}]}}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "reason",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":{\"shareinfo\":{\"forbid_reason\":\"提取码错误\"}}}",
+      "state": "locked",
+      "summary": "提取码错误"
+    },
+    {
+      "name": "error",
+      "disk": "115",
+      "status": 403,
+      "body": "{\"state\":false,\"errno\":4100001,\"error\":\"  receive_code invalid  \"}",
+      "state": "locked",
+      "summary": "  receive_code invalid  "
+    },
+    {
+      "name": "null-fields",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"errno\":null,\"error\":null,\"data\":{\"count\":null,\"shareinfo\":{\"snap_id\":\"123\",\"share_title\":null,\"share_state\":null,\"forbid_reason\":null}}}",
+      "state": "ok",
+      "summary": "链接有效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "链接状态异常(share_state=0)"
+      }
+    },
+    {
+      "name": "malformed",
+      "disk": "115",
+      "status": 200,
+      "body": "{\"state\":true,\"data\":{\"list\":{}}}",
+      "state": "uncertain",
+      "summary": "响应解析失败"
+    },
+    {
+      "name": "ali-valid",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "{\"share_name\":\"folder\",\"file_count\":1}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "ali-null-fields",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "{\"share_name\":null,\"share_title\":\"folder\",\"file_count\":null,\"code\":null}",
+      "state": "ok",
+      "summary": "链接有效"
+    },
+    {
+      "name": "ali-empty",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "{\"file_count\":0,\"share_name\":null}",
+      "state": "bad",
+      "summary": "分享内容为空(file_count=0)",
+      "rust": {
+        "state": "uncertain",
+        "summary": "分享内容为空(file_count=0)"
+      }
+    },
+    {
+      "name": "ali-gone",
+      "disk": "aliyun",
+      "status": 404,
+      "body": "{\"code\":\" ShareLinkNotFound \",\"message\":\"   \"}",
+      "state": "bad",
+      "summary": "ShareLinkNotFound"
+    },
+    {
+      "name": "ali-disabled",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "{\"share_status\":\" disabled \",\"message\":\"   \"}",
+      "state": "bad",
+      "summary": "链接失效"
+    },
+    {
+      "name": "ali-limited",
+      "disk": "aliyun",
+      "status": 429,
+      "body": "{\"code\":\"AccessLimit\",\"message\":\" retry later \"}",
+      "state": "uncertain",
+      "summary": " retry later ",
+      "rust": {
+        "state": "uncertain",
+        "summary": "请求失败"
+      }
+    },
+    {
+      "name": "ali-created",
+      "disk": "aliyun",
+      "status": 201,
+      "body": "{\"share_name\":\"folder\"}",
+      "state": "uncertain",
+      "summary": "HTTP状态码: 201"
+    },
+    {
+      "name": "ali-error-page",
+      "disk": "aliyun",
+      "status": 502,
+      "body": "<html>Bad Gateway</html>",
+      "state": "uncertain",
+      "summary": "HTTP状态码: 502"
+    },
+    {
+      "name": "ali-null",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "null",
+      "state": "uncertain",
+      "summary": ""
+    },
+    {
+      "name": "ali-invalid",
+      "disk": "aliyun",
+      "status": 200,
+      "body": "<html>Login</html>",
+      "state": "uncertain",
+      "summary": ""
+    },
+    {
+      "name": "pan123-valid",
+      "disk": "123",
+      "status": 200,
+      "body": "{\"code\":0,\"data\":null,\"message\":null}",
+      "state": "ok",
+      "summary": "链接有效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      }
+    },
+    {
+      "name": "pan123-locked",
+      "disk": "123",
+      "status": 200,
+      "body": "{\"code\":2,\"data\":{\"HasPwd\":true}}",
+      "state": "locked",
+      "summary": "需要提取码"
+    },
+    {
+      "name": "pan123-gone",
+      "disk": "123",
+      "status": 404,
+      "body": "{\"code\":2,\"message\":\"分享已失效\"}",
+      "state": "bad",
+      "summary": "分享已失效"
+    },
+    {
+      "name": "pan123-null-fields",
+      "disk": "123",
+      "status": 200,
+      "body": "{\"code\":1,\"data\":{\"HasPwd\":null},\"message\":null}",
+      "state": "bad",
+      "summary": "链接失效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "无法确认链接状态"
+      }
+    },
+    {
+      "name": "pan123-opaque",
+      "disk": "123",
+      "status": 200,
+      "body": "<html>Login</html>",
+      "state": "uncertain",
+      "summary": "响应解析失败"
+    },
+    {
+      "name": "pan123-forbidden",
+      "disk": "123",
+      "status": 403,
+      "body": "<html>Forbidden</html>",
+      "state": "ok",
+      "summary": "链接有效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "HTTP状态码: 403"
+      }
+    },
+    {
+      "name": "pan123-unavailable",
+      "disk": "123",
+      "status": 503,
+      "body": "{\"code\":0}",
+      "state": "ok",
+      "summary": "链接有效",
+      "rust": {
+        "state": "uncertain",
+        "summary": "HTTP状态码: 503"
+      }
+    }
+  ]
+}

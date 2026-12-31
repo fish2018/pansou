@@ -1,0 +1,46 @@
+{
+  "listing": "<ul class=\"listBox\"><li><h3><a href=\"/movies/71.html\">猫狗 &amp; 星球 🐾</a></h3>2025/1/2</li><li><a href=\"/movies/71.html\">重复</a></li></ul>",
+  "detail": "<img src=\"/logo.png\"><div class=\"contentinfo\">简介&nbsp;测试<img src=\"https://img.example.org/poster.jpg\"></div><a href=\"magnet:?xt=urn:btih:ABCD&amp;dn=first\">高清</a><a href=\"magnet:?xt=urn:btih:ABCD&amp;dn=first\">重复</a><a href=\"magnet:?xt=urn:btih:ABCD&amp;dn=second\"></a>",
+  "results": [
+    {
+      "message_id": "5266ys-71-abcd-6c3cdafa",
+      "unique_id": "5266ys-71-abcd-6c3cdafa",
+      "channel": "",
+      "datetime": "2025-01-02T00:00:00Z",
+      "title": "猫狗 & 星球 🐾 - 高清",
+      "content": "简介 测试",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:ABCD&dn=first",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "猫狗 & 星球 🐾"
+        }
+      ],
+      "images": [
+        "https://img.example.org/poster.jpg"
+      ]
+    },
+    {
+      "message_id": "5266ys-71-abcd-bb2a04f0",
+      "unique_id": "5266ys-71-abcd-bb2a04f0",
+      "channel": "",
+      "datetime": "2025-01-02T00:00:00Z",
+      "title": "猫狗 & 星球 🐾 - second",
+      "content": "简介 测试",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:ABCD&dn=second",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z",
+          "work_title": "猫狗 & 星球 🐾"
+        }
+      ],
+      "images": [
+        "https://img.example.org/poster.jpg"
+      ]
+    }
+  ]
+}

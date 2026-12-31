@@ -1,0 +1,9 @@
+disallowed-methods = [
+    "reqwest::Response::bytes",
+    "reqwest::Response::text",
+    "reqwest::Response::json",
+    "reqwest::Response::chunk",
+    { path = "reqwest::Response::bytes_stream", reason = "read upstream bodies through pansou-net's bounded response reader" },
+    { path = "reqwest::RequestBuilder::send", reason = "send upstream requests through pansou-net's outbound limits" },
+    { path = "reqwest::Client::execute", reason = "send upstream requests through pansou-net's outbound limits" },
+]

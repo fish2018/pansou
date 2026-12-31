@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/pansou-core",
+    "crates/pansou-net",
+    "crates/pansou-cache",
+    "crates/pansou-plugins",
+    "crates/pansou-service",
+    "crates/pansou-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "net", "fs"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+axum = { version = "0.8.9", features = ["macros"] }
+tower = "0.5"
+tower-http = { version = "0.7.1", features = ["cors", "compression-gzip", "trace"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "cookies", "gzip", "brotli", "deflate", "socks", "json", "form", "query", "stream"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+anyhow = "1.0"
+async-trait = "0.1"
+futures-util = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+sha2 = "0.10"
+md-5 = "0.10"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+base64 = "0.23"
+getrandom = "0.4"
+jsonwebtoken = { version = "9.3.1", default-features = false }
+hex = "0.4"
+regex = "1.13"
+url = "2"
+time = { version = "0.3", features = ["parsing", "formatting"] }
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"

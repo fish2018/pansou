@@ -1,0 +1,46 @@
+{
+  "detail": "<div class=\"mv_detail\"><p>最后更新于： 2025/8/6</p></div><div class=\"mv_down\"><a href=\"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=x\">蓝光 4K</a><a href=\"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234568\">1080p</a></div>",
+  "listing": "<div class=\"row row-cols-2 row-cols-lg-4\"><div class=\"col\"><div class=\"card-img\" style=\"background-image: url('https://example.org/poster.webp');\"></div><a href=\"/movie/4466.html\"><h2 class=\"h4\"> 流浪地球 </h2></a><span class=\"rank\">9.1</span><small class=\"small\">电影</small><small class=\"small\">2019</small></div></div>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "clxiong-4466",
+      "channel": "",
+      "datetime": "2025-08-06T00:00:00Z",
+      "title": "流浪地球-蓝光 4K",
+      "content": "评分: 9.1 | 年份: 2019 | 海报: https://example.org/poster.webp | 详情页: https://www.cilixiong.org/movie/4466.html",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "磁力链接",
+        "影视"
+      ]
+    },
+    {
+      "message_id": "-2",
+      "unique_id": "clxiong-4466-2",
+      "channel": "",
+      "datetime": "2025-08-06T00:00:00Z",
+      "title": "流浪地球-1080p",
+      "content": "评分: 9.1 | 年份: 2019 | 海报: https://example.org/poster.webp | 详情页: https://www.cilixiong.org/movie/4466.html",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234568",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "磁力链接",
+        "影视"
+      ]
+    }
+  ]
+}

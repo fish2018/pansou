@@ -1,0 +1,57 @@
+{
+  "html": "<ul class=\"erx-list\"><li class=\"item\"><div class=\"a\"><a class=\"main\" href=\"/dm/8100.html\">【动漫】仙逆 &amp; 周更【4K】</a></div><div class=\"i\"><span class=\"time\">2026年9月1日</span></div></li><li class=\"item\"><div class=\"a\"><a class=\"main\" href=\"/film/test\">仙逆</a></div><div class=\"i\"><span class=\"time\">2025-01-01</span></div></li></ul>",
+  "detail": "<div class=\"dlipp-cont-bd\"><a class=\"dlipp-dl-btn\" href=\"https://pan.baidu.com/s/b?pwd=test&amp;z=1\">下载</a><a class=\"dlipp-dl-btn\" href=\"https://drive.uc.cn/s/u?pwd=abcd\">下载</a><a class=\"dlipp-dl-btn\" href=\"https://example.org/\">其他</a></div>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "jutoushe-8100",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "【动漫】仙逆 & 周更【4K】",
+      "content": "剧透社影视资源：【动漫】仙逆 & 周更【4K】",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/b?pwd=test&z=1",
+          "password": "test",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/u?pwd=abcd",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "动漫",
+        "4K"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "jutoushe-_film_test",
+      "channel": "",
+      "datetime": "2025-01-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "剧透社影视资源：仙逆",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/b?pwd=test&z=1",
+          "password": "test",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/u?pwd=abcd",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "影视资源"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "listing": "<table><tbody><tr class=\"default\"><td></td><td>[置顶]<a>4K</a></td><td></td></tr><tr class=\"default\"><td><a title=\"Anime\">Anime</a></td><td><a href=\"/torrent/1\">星空    &lt;b&gt;4K&lt;/b&gt; 第1集</a></td><td><a href=\"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567\">magnet</a></td><td>1 GB</td><td>2026-09-04</td></tr><tr class=\"default\"><td></td><td><a>星空 4K 第2集</a></td><td><a href=\"magnet:?xt=urn:btih:1123456789abcdef0123456789abcdef01234567\">magnet</a></td><td>700 MB</td><td>12-02 07:08</td></tr></tbody></table>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "u3c3-3346243967093611577",
+      "channel": "",
+      "datetime": "2026-09-04T00:00:00Z",
+      "title": "星空 4K 第1集",
+      "content": "分类: Anime | 大小: 1 GB | 时间: 2026-09-04",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "种子",
+        "磁力链接"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "u3c3-6006984404575617582",
+      "channel": "",
+      "datetime": "0000-12-02T07:08:00Z",
+      "title": "星空 4K 第2集",
+      "content": "大小: 700 MB | 时间: 12-02 07:08",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:1123456789abcdef0123456789abcdef01234567",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "种子",
+        "磁力链接"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "detail": "<div class=\"mobile-play\"><img class=\"lazyload\" data-src=\"https://example.org/new.jpg\"></div><div id=\"download-list\"><div class=\"module-row-one\"><a data-clipboard-text=\"https://pan.quark.cn/s/abc\" href=\"https://pan.quark.cn/s/abc\">夸克</a><a href=\"https://pan.baidu.com/s/abcd?pwd=1234\">百度</a><a href=\"https://example.org/ad\">ad</a></div><div class=\"module-row-one\"><a href=\"https://share.weiyun.com/m123\">微云</a><a href=\"https://www.lanzoux.com/abc\">蓝奏</a><a href=\"https://www.jianguoyun.com/p/abc\">坚果</a></div></div>",
+  "html": "<div class=\"module-search-item\"><div class=\"video-info-header\"><h3><a href=\"/index.php/vod/detail/id/123.html\"> 仙逆 4K </a></h3></div><div class=\"module-item-pic\"><img data-src=\"https://example.org/old.jpg\"></div><b class=\"video-serial\">更新 20</b><div class=\"video-info-aux\"><div class=\"tag-link\"><a>动画</a><a>奇幻</a></div></div><div class=\"video-info-items\"><div class=\"video-info-itemtitle\">导演：</div><span class=\"video-info-actor\"><a>甲</a></span></div><div class=\"video-info-items\"><div class=\"video-info-itemtitle\">主演：</div><span class=\"video-info-actor\"><a>乙</a><a>丙</a><a>丁</a><a>戊</a></span></div><div class=\"video-info-items\"><div class=\"video-info-itemtitle\">剧情简介</div><span class=\"video-info-item\">故事</span></div></div>",
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "duoduo-123",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "仙逆 4K",
+      "content": "【更新 20】\n导演：甲\n主演：乙、丙、丁等\n故事",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/abcd?pwd=1234",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "weiyun",
+          "url": "https://share.weiyun.com/m123",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "lanzou",
+          "url": "https://www.lanzoux.com/abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "jianguoyun",
+          "url": "https://www.jianguoyun.com/p/abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "动画",
+        "奇幻"
+      ],
+      "images": [
+        "https://example.org/new.jpg"
+      ]
+    }
+  ]
+}

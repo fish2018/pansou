@@ -1,0 +1,123 @@
+{
+  "pages": [
+    {
+      "code": 200,
+      "data": {
+        "list": [
+          {
+            "disk_id": "1",
+            "disk_name": "仙逆",
+            "disk_type": "BDY",
+            "link": "https://pan.baidu.com/s/a",
+            "files": "old"
+          },
+          {
+            "disk_id": "2",
+            "disk_name": "其他",
+            "disk_type": "QUARK",
+            "link": "https://pan.quark.cn/s/q",
+            "files": "仙逆 &lt;b&gt;全集&lt;/b&gt;",
+            "tags": "tag",
+            "shared_time": "bad"
+          }
+        ]
+      }
+    },
+    {
+      "code": 200,
+      "data": {
+        "list": [
+          {
+            "disk_id": "1",
+            "disk_name": "<b>仙逆</b> &amp; 特别篇",
+            "disk_type": " bdy ",
+            "disk_pass": " abcd ",
+            "files": "<i>第一季</i>\r\n 第二季 ",
+            "share_user": " 用户 ",
+            "shared_time": "2026-09-01 11:22:33",
+            "tags": [
+              " 高清 ",
+              null,
+              12,
+              "",
+              "电影"
+            ],
+            "link": "https://pan.baidu.com/s/a"
+          }
+        ]
+      }
+    },
+    {
+      "code": 200,
+      "data": {
+        "list": [
+          {
+            "disk_id": "3",
+            "disk_name": "仙逆",
+            "disk_type": "unknown",
+            "link": "https://drive.uc.cn/s/test"
+          },
+          {
+            "disk_id": "4",
+            "disk_name": "其他",
+            "link": "https://pan.quark.cn/s/z"
+          }
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "message_id": "",
+      "unique_id": "melost-1",
+      "channel": "",
+      "datetime": "2026-09-01T11:22:33Z",
+      "title": "仙逆 & 特别篇",
+      "content": "第一季\n 第二季\n分享用户: 用户\n标签: 高清、电影",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/a",
+          "password": "abcd",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "高清",
+        "电影"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "melost-2",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "其他",
+      "content": "仙逆 全集",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/q",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "melost-3",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "",
+      "links": [
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/test",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

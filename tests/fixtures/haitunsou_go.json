@@ -1,0 +1,125 @@
+{
+  "html": "<script>const list = JSON.parse('[{\"id\":1,\"title\":\"资源标题：仙逆\\u7279\\'别篇 &amp; \\x42\\uD83D\\uDE00资源描述：说明\\\\n第二行\",\"code\":null,\"url\":\"https:\\/\\/pan.quark.cn\\/s\\/a\",\"times\":\"2026-09-01\"},{\"id\":2,\"title\":\"仙逆 重复\",\"url\":\"https:\\/\\/pan.quark.cn\\/s\\/a\",\"times\":\"2026-09-01\"},{\"id\":3,\"title\":\"仙逆\",\"name\":\" 仙逆  最新 \",\"code\":\" 1234 \",\"url\":\"https:\\/\\/pan.quark.cn\\/s\\/a\",\"times\":\"2026-09-01\"},{\"id\":4,\"title\":\"仙逆\",\"url\":\"https:\\/\\/pan.baidu.com\\/s\\/x\",\"is_type\":1,\"times\":\"2026-09-01\"},{\"name\":\"仙逆 蓝光\",\"url\":\"https:\\/\\/pan.baidu.com\\/s\\/abc?pwd=ab%2B1&code=1234\",\"is_type\":2,\"times\":\"2026-09-01\"},{\"id\":6,\"title\":\"无关\",\"url\":\"https:\\/\\/pan.quark.cn\\/s\\/y\",\"times\":\"2026-09-01\"},{\"id\":7,\"title\":\"资源标题:仙逆资源描述:电影\",\"url\":\"https:\\/\\/www.alipan.com\\/s\\/aa?password=qwert\",\"is_type\":1,\"times\":\"2026-09-01\"},{\"id\":8,\"title\":\"仙逆\",\"url\":\"https:\\/\\/drive.uc.cn\\/s\\/u?code=12\",\"is_type\":3,\"times\":\"2026-09-01\"},{\"id\":9,\"title\":\"仙逆\",\"url\":\"https:\\/\\/pan.xunlei.com\\/s\\/t?pwd=z\",\"code\":\"u\",\"is_type\":4,\"times\":\"2026-09-01\"}]');</script>",
+  "results": [
+    {
+      "message_id": "haitunsou-1",
+      "unique_id": "haitunsou-1",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆特'别篇 & B😀",
+      "content": "说明 第二行",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/a",
+          "password": "",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆特'别篇 & B😀"
+        }
+      ],
+      "tags": [
+        "quark"
+      ]
+    },
+    {
+      "message_id": "haitunsou-3",
+      "unique_id": "haitunsou-3",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "仙逆 最新",
+      "links": [
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/a",
+          "password": "1234",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆"
+        }
+      ],
+      "tags": [
+        "quark"
+      ]
+    },
+    {
+      "message_id": "haitunsou-4e587c5b81849f7377b2f5ee72aa7b112475a32493e65c3891292c63159e1cf7",
+      "unique_id": "haitunsou-4e587c5b81849f7377b2f5ee72aa7b112475a32493e65c3891292c63159e1cf7",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆 蓝光",
+      "content": "仙逆 蓝光",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/abc?pwd=ab%2B1&code=1234",
+          "password": "ab+1",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆 蓝光"
+        }
+      ],
+      "tags": [
+        "baidu"
+      ]
+    },
+    {
+      "message_id": "haitunsou-7",
+      "unique_id": "haitunsou-7",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "电影",
+      "links": [
+        {
+          "type": "aliyun",
+          "url": "https://www.alipan.com/s/aa?password=qwert",
+          "password": "qwert",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆"
+        }
+      ],
+      "tags": [
+        "aliyun"
+      ]
+    },
+    {
+      "message_id": "haitunsou-8",
+      "unique_id": "haitunsou-8",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "仙逆",
+      "links": [
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/u?code=12",
+          "password": "12",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆"
+        }
+      ],
+      "tags": [
+        "uc"
+      ]
+    },
+    {
+      "message_id": "haitunsou-9",
+      "unique_id": "haitunsou-9",
+      "channel": "",
+      "datetime": "2026-09-01T00:00:00Z",
+      "title": "仙逆",
+      "content": "仙逆",
+      "links": [
+        {
+          "type": "xunlei",
+          "url": "https://pan.xunlei.com/s/t?pwd=z",
+          "password": "u",
+          "datetime": "2026-09-01T00:00:00Z",
+          "work_title": "仙逆"
+        }
+      ],
+      "tags": [
+        "xunlei"
+      ]
+    }
+  ]
+}

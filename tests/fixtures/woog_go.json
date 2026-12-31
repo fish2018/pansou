@@ -1,0 +1,167 @@
+{
+  "response": {
+    "code": 1,
+    "list": [
+      {
+        "vod_id": 75,
+        "vod_name": " 电影样本 ",
+        "vod_actor": "一,二",
+        "vod_director": "三",
+        "vod_area": "地区1",
+        "vod_year": "2025",
+        "vod_remarks": "完结",
+        "vod_pic": "https://img.example.org/a.jpg",
+        "vod_down_from": "BD$$$KG$$$XL$$$?$$$UC$$$TY$$$123",
+        "vod_down_url": "https://pan.baidu.com/s/Ab-C_d?pwd=a8b9$$$https://drive.uc.cn/s/abc$$$https://pan.xunlei.com/s/a-b?pwd=qwe3$$$https://pan.quark.cn/s/q11$$$https://drive.uc.cn/s/123#bad$$$https://example.org/a$$$https://123pan.com/s/222"
+      },
+      {
+        "vod_id": 76,
+        "vod_name": "电影样本二",
+        "vod_down_from": "a$$$b$$$c",
+        "vod_down_url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567$$$ed2k://|file|a|42|0123456789abcdef0123456789abcdef|/"
+      }
+    ]
+  },
+  "ouge": [
+    {
+      "message_id": "",
+      "unique_id": "ouge-75",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "电影样本",
+      "content": "主演: 一,二 | 导演: 三 | 地区: 地区1 | 年份: 2025 | 状态: 完结",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/Ab-C_d?pwd=a8b9",
+          "password": "a8b9",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "quark",
+          "url": "https://drive.uc.cn/s/abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "xunlei",
+          "url": "https://pan.xunlei.com/s/a-b?pwd=qwe3",
+          "password": "qwe3",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/q11",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "123",
+          "url": "https://123pan.com/s/222",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "2025",
+        "地区1"
+      ],
+      "images": [
+        "https://img.example.org/a.jpg"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "ouge-76",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "电影样本二",
+      "content": "",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "ed2k",
+          "url": "ed2k://|file|a|42|0123456789abcdef0123456789abcdef|/",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    }
+  ],
+  "wanou": [
+    {
+      "message_id": "",
+      "unique_id": "wanou-75",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "电影样本",
+      "content": "主演: 一,二 | 导演: 三 | 地区: 地区1 | 年份: 2025 | 状态: 完结",
+      "links": [
+        {
+          "type": "baidu",
+          "url": "https://pan.baidu.com/s/Ab-C_d?pwd=a8b9",
+          "password": "a8b9",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "uc",
+          "url": "https://drive.uc.cn/s/abc",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "xunlei",
+          "url": "https://pan.xunlei.com/s/a-b?pwd=qwe3",
+          "password": "qwe3",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "quark",
+          "url": "https://pan.quark.cn/s/q11",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "123",
+          "url": "https://123pan.com/s/222",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ],
+      "tags": [
+        "2025",
+        "地区1"
+      ],
+      "images": [
+        "https://img.example.org/a.jpg"
+      ]
+    },
+    {
+      "message_id": "",
+      "unique_id": "wanou-76",
+      "channel": "",
+      "datetime": "0001-01-01T00:00:00Z",
+      "title": "电影样本二",
+      "content": "",
+      "links": [
+        {
+          "type": "magnet",
+          "url": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        },
+        {
+          "type": "ed2k",
+          "url": "ed2k://|file|a|42|0123456789abcdef0123456789abcdef|/",
+          "password": "",
+          "datetime": "0001-01-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}
