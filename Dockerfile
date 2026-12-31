@@ -5,15 +5,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends cmake \
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY tests/fixtures ./tests/fixtures
-RUN cargo build --locked --release -p pansou-server
+RUN cargo build --locked --release --bin pansou
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0700 /app/cache
 WORKDIR /app
-COPY --from=build /src/target/release/pansou-server /usr/local/bin/pansou-server
+COPY --from=build /src/target/release/pansou /usr/local/bin/pansou
 ENV CACHE_PATH=/app/cache
 USER 10001:10001
 EXPOSE 8888
-ENTRYPOINT ["/usr/local/bin/pansou-server"]
+ENTRYPOINT ["/usr/local/bin/pansou"]

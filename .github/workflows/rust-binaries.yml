@@ -34,12 +34,12 @@ jobs:
       - name: Build optimized server
         run: |
           rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 build --locked --release -p pansou-server
+          cargo +1.100.0 build --locked --release --bin pansou
       - name: Smoke test and package
         shell: bash
         run: |
           set -euo pipefail
-          binary=target/release/pansou-server
+          binary=target/release/pansou
           file "$binary"
           PORT=18888 CACHE_ENABLED=false "$binary" &
           pid=$!
@@ -47,7 +47,7 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18888/api/health | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"] == "ok"'
           kill -0 "$pid"
           archive="pansou-$PLATFORM.tar.gz"
-          COPYFILE_DISABLE=1 tar -cf - LICENSE README.md docs -C target/release pansou-server | gzip -9 > "$archive"
+          COPYFILE_DISABLE=1 tar -cf - LICENSE README.md docs -C target/release pansou | gzip -9 > "$archive"
           shasum -a 256 "$archive" > "$archive.sha256"
           shasum -a 256 -c "$archive.sha256"
           wc -c "$binary" "$archive" >> "$GITHUB_STEP_SUMMARY"

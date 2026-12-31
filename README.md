@@ -75,13 +75,13 @@ docker run -d --name pansou -p 8888:8888 \
 
 ```bash
 # 在rust分支的项目根目录编译
-cargo build --locked --release -p pansou-server
+cargo build --locked --release --bin pansou
 
 # 启动服务
-CHANNELS=tgsearchers7,xkykMoviePan ENABLED_PLUGINS=duoduo,kkv ./target/release/pansou-server
+CHANNELS=tgsearchers7,xkykMoviePan ENABLED_PLUGINS=duoduo,kkv ./target/release/pansou
 ```
 
-已经从 [GitHub Actions](https://github.com/fish2018/pansou/actions/workflows/rust-binaries.yml) 下载对应平台二进制包的朋友，解压后直接运行 `./pansou-server` 即可。
+已经从 [GitHub Actions](https://github.com/fish2018/pansou/actions/workflows/rust-binaries.yml) 下载对应平台二进制包的朋友，解压后直接运行 `./pansou` 即可。
 
 #### 访问服务
 
@@ -190,7 +190,7 @@ curl -X POST http://localhost:8888/api/search \
 ```ini
 [program:pansou]
 environment=PORT=8888,CHANNELS="tgsearchers7,xkykMoviePan",ENABLED_PLUGINS="duoduo,kkv"
-command=/home/work/pansou/pansou-server
+command=/home/work/pansou/pansou
 directory=/home/work/pansou
 autostart=true
 autorestart=true

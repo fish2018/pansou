@@ -37,5 +37,5 @@ jobs:
         run: cargo +1.100.0 test --locked --workspace
       - name: Replay Go and Rust HTTP contracts
         run: |
-          cargo +1.100.0 build --locked -p pansou-server
-          python3 tests/http_contract.py "$RUNNER_TEMP/pansou-go" target/debug/pansou-server --https-fixtures
+          cargo +1.100.0 build --locked --bin pansou
+          python3 tests/http_contract.py "$RUNNER_TEMP/pansou-go" target/debug/pansou --https-fixtures
