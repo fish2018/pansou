@@ -1,6 +1,29 @@
-# PanSou 网盘搜索API
+<div align="center">
 
-PanSou是一个高性能的网盘资源搜索API服务，支持TG搜索和自定义插件搜索。项目使用Rust开发，系统设计以性能和可扩展性为核心，支持并发搜索、结果智能排序和网盘类型分类。
+  <img src="docs/images/pansou.png" alt="PanSou" width="420">
+
+  <p><strong>基于 Rust 的高性能网盘资源搜索 API</strong></p>
+  <p>并发搜索 Telegram 频道和插件站点，按网盘类型聚合资源，支持媒体标签和链接有效性筛选。</p>
+
+  <p>
+    <a href="#快速开始"><strong>快速开始</strong></a> ·
+    <a href="docs/API.md">API 文档</a> ·
+    <a href="docs/插件开发指南.md">插件开发</a> ·
+    <a href="docs/系统开发设计文档.md">系统设计</a> ·
+    <a href="https://github.com/fish2018/pansou/issues">问题反馈</a>
+  </p>
+
+  <p>
+    <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.100-CE422B?style=flat-square&amp;logo=rust&amp;logoColor=white" alt="Rust 1.100"></a>
+    <a href="docker-compose.yml"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/fish2018/pansou?style=flat-square&amp;color=168263" alt="MIT License"></a>
+    <a href="https://github.com/fish2018/pansou/stargazers"><img src="https://img.shields.io/github/stars/fish2018/pansou?style=flat-square&amp;logo=github&amp;color=E3A008" alt="GitHub Stars"></a>
+    <a href="https://github.com/fish2018/pansou/forks"><img src="https://img.shields.io/github/forks/fish2018/pansou?style=flat-square&amp;logo=github&amp;color=3464AC" alt="GitHub Forks"></a>
+  </p>
+
+  <a href="https://trendshift.io/repositories/15220?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-15220"><img src="https://trendshift.io/api/badge/repositories/15220" alt="fish2018/pansou | Trendshift" width="250" height="55"></a>
+
+</div>
 
 ## 特性（[详见系统设计文档](docs/%E7%B3%BB%E7%BB%9F%E5%BC%80%E5%8F%91%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3.md)）
 
