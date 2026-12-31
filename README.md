@@ -22,6 +22,7 @@
   </p>
 
   <a href="https://trendshift.io/repositories/15220?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-15220"><img src="https://trendshift.io/api/badge/repositories/15220" alt="fish2018/pansou | Trendshift" width="250" height="55"></a>
+  <a href="https://trendshift.io/repositories/15220?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-15220" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/15220/weekly?language=Go" alt="fish2018/pansou | Trendshift Go 周榜第 1 名" width="250" height="55"></a>
 
 </div>
 
