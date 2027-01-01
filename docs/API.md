@@ -408,9 +408,9 @@ curl http://localhost:8888/api/health
   "plugin_count": 2,
   "resources": {
     "budget": {
-      "target_bytes": 1073741824,
+      "target_bytes": 1207959552,
       "cgroup_bytes": 2147483648,
-      "max_batches": 27
+      "max_batches": 30
     },
     "tokio_worker_threads": 4,
     "http": {
@@ -421,10 +421,10 @@ curl http://localhost:8888/api/health
       "idle_timeout_seconds": 60
     },
     "source_concurrency": 13,
-    "outbound_limit": 128,
+    "outbound_limit": 160,
     "outbound_per_host": 12,
-    "admission_wait_ms": 100,
-    "admission_max_waiters": 64,
+    "admission_wait_ms": 150,
+    "admission_max_waiters": 128,
     "active_batches": 0,
     "admission_waiters": 0,
     "outbound_active": 0
@@ -432,7 +432,7 @@ curl http://localhost:8888/api/health
 }
 ```
 
-`GET /api/health` 返回 HTTP 200。示例中容器可用 4 核，内存上限 2 GiB，应用预算 1024 MiB，可同时持有 27 个搜索批次。示例仅配置 1 个频道、2 个插件，自动计算的来源并发上限为 13。镜像默认配置 111 个频道、50 个插件，自动上限为 171。
+`GET /api/health` 返回 HTTP 200。示例中容器可用 4 核，内存上限 2 GiB，应用预算 1152 MiB，可同时持有 30 个搜索批次。示例仅配置 1 个频道、2 个插件，自动计算的来源并发上限为 13。镜像默认配置 111 个频道、50 个插件，自动上限为 171。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
@@ -454,7 +454,7 @@ curl http://localhost:8888/api/health
 | `http.max_connections` / `http.listen_backlog` | Rust 服务已接入连接数上限和申请的监听队列长度。Linux 实际队列长度还受 `net.core.somaxconn` 限制 |
 | `http.read_timeout_seconds` / `http.write_timeout_seconds` / `http.idle_timeout_seconds` | Rust 服务生效的读、写和空闲连接超时，单位为秒 |
 | `active_batches` / `budget.max_batches` | 当前占用的批次名额和上限。同键查询可共享一个批次，冷搜可能同时占用 TG、插件和独立账号批次 |
-| `admission_waiters` / `admission_max_waiters` / `admission_wait_ms` | 当前等待批次准入的数量、等待名额上限（默认 64）和等待时长上限（默认 100 毫秒）。0 毫秒表示额度耗尽时立即拒绝 |
+| `admission_waiters` / `admission_max_waiters` / `admission_wait_ms` | 当前等待批次准入的数量、等待名额上限（默认 128）和等待时长上限（默认 150 毫秒）。0 毫秒表示额度耗尽时立即拒绝 |
 | `source_concurrency` / `plugin_adaptive` | 全实例的来源任务并发上限，以及插件自适应并发的开关、限制和调整记录 |
 | `outbound_limit` / `outbound_per_host` | 全局和单主机的出站并发上限。所有 TG 批次共享与单主机上限等量的频道派发名额 |
 | `outbound_active` / `outbound_attempts` | 当前占用的出站许可数和进程启动以来的累计出站尝试次数，含搜索、探测和验链 |
