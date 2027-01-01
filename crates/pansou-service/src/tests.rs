@@ -100,7 +100,7 @@ fn config() -> Config {
     Config {
         cache: None,
         window: Duration::from_secs(4),
-        plugin_timeout: Duration::from_secs(10),
+        plugin_timeout: Duration::from_secs(6),
         plugin_batch: Duration::ZERO,
         plugin_backfill: true,
         plugin_adaptive: false,

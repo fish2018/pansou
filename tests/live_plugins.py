@@ -20,7 +20,7 @@ from http_contract import request, server
 BTIH = re.compile(r"urn:btih:(?:[0-9a-f]{40}|[a-z2-7]{32})", re.I)
 # The isolated server uses pansou-core's default PLUGIN_TIMEOUT. Failed empty
 # searches are not cached, so polling past that limit starts another generation.
-PLUGIN_TIMEOUT = 10
+PLUGIN_TIMEOUT = 6
 POLL_INTERVAL = 0.35
 
 

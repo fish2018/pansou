@@ -86,7 +86,7 @@ impl Config {
         let admission_ms = env::var("SEARCH_ADMISSION_WAIT_MS")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(100);
+            .unwrap_or(150);
         let seconds = |key, default| Duration::from_secs(number(key, default).min(86400) as u64);
         Self {
             budget: crate::Budget::from_env(workers, cache_enabled),
@@ -98,13 +98,13 @@ impl Config {
             channels,
             plugins,
             plugins_enabled,
-            outbound: number("OUTBOUND_MAX_CONCURRENCY", 128).min(1024),
+            outbound: number("OUTBOUND_MAX_CONCURRENCY", 160).min(1024),
             window: seconds("ASYNC_RESPONSE_TIMEOUT", 4),
             search_admission_wait: Duration::from_millis(admission_ms.min(1000)),
-            search_admission_max_waiters: number("SEARCH_ADMISSION_MAX_WAITERS", 64).min(512),
-            plugin_timeout: seconds("PLUGIN_TIMEOUT", 10),
+            search_admission_max_waiters: number("SEARCH_ADMISSION_MAX_WAITERS", 128).min(512),
+            plugin_timeout: seconds("PLUGIN_TIMEOUT", 6),
             plugin_batch: seconds("PLUGIN_BATCH_TIMEOUT_SECONDS", 0),
-            tg_timeout: seconds("TG_CHANNEL_REQUEST_TIMEOUT_SECONDS", 10),
+            tg_timeout: seconds("TG_CHANNEL_REQUEST_TIMEOUT_SECONDS", 6),
             tg_batch: seconds("TG_CHANNEL_TIMEOUT_SECONDS", 0),
             tg_bytes: number("TG_RESPONSE_MAX_BYTES", 2 << 20).min(16 << 20),
             tg_backfill: enabled("TG_BACKFILL_ENABLED"),

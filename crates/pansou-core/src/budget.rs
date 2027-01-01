@@ -58,7 +58,7 @@ impl Budget {
         cgroup_bytes: Option<u64>,
         read: impl Fn(&str, usize) -> usize,
     ) -> Self {
-        let target_bytes = read("PANSOU_MEMORY_MIB", 1024).saturating_mul(MIB).min(
+        let target_bytes = read("PANSOU_MEMORY_MIB", 1152).saturating_mul(MIB).min(
             cgroup_bytes
                 .and_then(|v| usize::try_from(v).ok())
                 .unwrap_or(usize::MAX),
@@ -101,14 +101,14 @@ impl Budget {
             proxy_clients: read("CHECK_PROXY_CLIENTS", 128)
                 .min(pool_bytes / (64 << 10))
                 .max(1),
-            response_bytes: share("HTTP_INFLIGHT_MIB", 128, 5),
-            parser_bytes: share("HTTP_PARSER_MIB", 64, 10),
+            response_bytes: share("HTTP_INFLIGHT_MIB", 96, 5),
+            parser_bytes: share("HTTP_PARSER_MIB", 48, 10),
             detail_cache_bytes: 0,
             view_cache_bytes: 0,
-            l1_bytes: disk("CACHE_L1_MIB", 64),
+            l1_bytes: disk("CACHE_L1_MIB", 48),
             redb_bytes: disk("CACHE_REDB_MIB", 16),
             queue_bytes: disk("CACHE_QUEUE_MIB", 16),
-            check_cache_bytes: share("CHECK_CACHE_MIB", 16, 16),
+            check_cache_bytes: share("CHECK_CACHE_MIB", 12, 16),
             snapshot_bytes,
             batch_bytes,
             max_batches,
@@ -170,6 +170,6 @@ mod tests {
         }
         let b = Budget::plan(2, false, None, |_, default| default);
         assert_eq!(b.l1_bytes + b.redb_bytes + b.queue_bytes, 0);
-        assert_eq!(b.response_bytes, 128 * MIB);
+        assert_eq!(b.response_bytes, 96 * MIB);
     }
 }
