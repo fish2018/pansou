@@ -11,6 +11,8 @@ use std::{collections::HashSet, sync::LazyLock};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
+static MIRRORS: crate::common::mirrors::Mirrors<'static> =
+    crate::common::mirrors::Mirrors::new(&[BASE, "https://www.huanjuanwp.shop/"]);
 const BASE: &str = "https://www.hjzhencai.top/";
 static TEXT_URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"https?://[A-Za-z0-9./?&=%#_~:+-]+").unwrap_or_else(|e| panic!("{e}"))
@@ -214,6 +216,7 @@ impl Hjzhencai {
     pub fn new(bytes: usize) -> Self {
         static SITE: Site = Site {
             base: BASE,
+            mirrors: Some(&MIRRORS),
             first_page: |kw| format!("/index.php/vod/search.html?wd={kw}"),
             marker: ".module-heading-search, .module-card-item",
             items: ".module-card-item",
@@ -224,6 +227,7 @@ impl Hjzhencai {
             max_bytes: 2 << 20,
             retry_ms: &[],
             concurrency: 3,
+            allow_private_details: false,
             follow_referer: false,
         };
         Self(Catalog::new(&SITE, bytes))

@@ -1,4 +1,3 @@
-use super::movie_feed::Movie;
 use async_trait::async_trait;
 use pansou_core::{Ext, MediaTagBudget, Record};
 use pansou_net::Http;
@@ -6,7 +5,11 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-use tokio::{sync::mpsc, time::Instant};
+use std::time::Duration;
+use tokio::{
+    sync::mpsc,
+    time::{Instant, sleep, timeout_at},
+};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +36,19 @@ pub enum PluginError {
     Cancelled,
 }
 
+impl PluginError {
+    // Some single-origin catalogs return 403 for a private item while their other details remain public.
+    pub(crate) fn stops_details(&self, stop_on_forbidden: bool) -> bool {
+        match self {
+            Self::Protected | Self::RateLimited | Self::Budget | Self::Cancelled => true,
+            Self::Network(pansou_net::Error::Http(error)) => error.status().is_some_and(|s| {
+                matches!(s.as_u16(), 401 | 428 | 429) || (stop_on_forbidden && s.as_u16() == 403)
+            }),
+            _ => false,
+        }
+    }
+}
+
 impl From<pansou_net::Error> for PluginError {
     fn from(error: pansou_net::Error) -> Self {
         match error {
@@ -46,7 +62,6 @@ impl From<pansou_net::Error> for PluginError {
 pub struct BatchData {
     searched_at: String,
     pub tg_reachability: pansou_net::BatchReachability,
-    pub(super) movie_feed: tokio::sync::OnceCell<Result<Vec<Movie>, PluginError>>,
     pub(crate) quarkres_selected: bool,
 }
 
@@ -61,7 +76,6 @@ impl BatchData {
         Self {
             searched_at: super::datetime_or_now(None),
             tg_reachability: Default::default(),
-            movie_feed: Default::default(),
             quarkres_selected: sources.iter().any(|source| source.name() == "quarkres"),
         }
     }
@@ -84,6 +98,61 @@ pub struct SearchContext {
 }
 
 impl SearchContext {
+    /// For idempotent public reads only. A stalled first attempt should not
+    /// consume the entire batch. Never retry a rejection or a rate limit.
+    pub(crate) async fn get_with_retry<F, Fut>(
+        &self,
+        first_timeout: Duration,
+        get: F,
+    ) -> Result<pansou_net::Body, PluginError>
+    where
+        F: Fn() -> Fut,
+        Fut: Future<Output = Result<pansou_net::Body, pansou_net::Error>>,
+    {
+        let deadline = self.background_deadline;
+        for attempt in 0..2 {
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(PluginError::Timeout);
+            }
+            let limit = if attempt == 0 {
+                deadline.min(now + first_timeout)
+            } else {
+                deadline
+            };
+            let result = tokio::select! {
+                biased;
+                _ = self.cancel.cancelled() => return Err(PluginError::Cancelled),
+                response = timeout_at(limit, get()) => response,
+            };
+            let err = match result {
+                Ok(Ok(body)) if body.status == 200 => return Ok(body),
+                Ok(Ok(_)) => return Err(PluginError::Invalid),
+                Ok(Err(pansou_net::Error::Http(e)))
+                    if e.is_connect()
+                        || e.is_timeout()
+                        || e.is_body()
+                        || e.status()
+                            .is_some_and(|s| matches!(s.as_u16(), 500 | 502 | 503 | 504)) =>
+                {
+                    pansou_net::Error::Http(e).into()
+                }
+                Ok(Err(err)) => return Err(err.into()),
+                Err(_) => PluginError::Timeout,
+            };
+            if attempt > 0
+                || deadline.saturating_duration_since(Instant::now()) < Duration::from_secs(1)
+            {
+                return Err(err);
+            }
+            tokio::select! {
+                _ = self.cancel.cancelled() => return Err(PluginError::Cancelled),
+                _ = sleep(Duration::from_millis(250)) => (),
+            }
+        }
+        Err(PluginError::Timeout)
+    }
+
     pub(crate) fn tag_budget(&self) -> Option<std::sync::MutexGuard<'_, MediaTagBudget>> {
         if self.cancel.is_cancelled() || Instant::now() >= self.background_deadline {
             return None;
@@ -188,6 +257,62 @@ pub(crate) fn test_context(name: &str) -> Result<(SearchContext, Publications), 
         media_tags: None,
     };
     Ok((ctx, messages))
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn stalled_public_read_releases_its_slot_before_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    use axum::{Router, routing::get};
+    use tokio::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = url::Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+    let app = Router::new().route("/", get(|| async { "ok" }));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    let (ctx, _rx) = test_context("stall")?;
+    let attempts = AtomicUsize::new(0);
+    let read = || async {
+        if attempts.fetch_add(1, Ordering::Relaxed) == 0 {
+            let _permit = ctx.http.limits().check_permit().await?;
+            std::future::pending::<()>().await;
+        }
+        ctx.http
+            .request_html(url.clone(), &url, "test", None, None, 4096)
+            .await
+    };
+    let body = ctx.get_with_retry(Duration::from_millis(50), read).await?;
+    assert_eq!(&body.bytes[..], b"ok");
+    drop(body);
+    assert_eq!(attempts.load(Ordering::Relaxed), 2);
+    assert_eq!(ctx.http.limits().available_attempts(), 1);
+    assert_eq!(ctx.http.limits().reserved_bytes(), (0, 0));
+    server.abort();
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn public_read_respects_deadline_and_cancellation() -> Result<(), PluginError> {
+    let (mut ctx, _rx) = test_context("deadline")?;
+    let attempts = AtomicUsize::new(0);
+    let read = || async {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        std::future::pending().await
+    };
+    ctx.background_deadline = Instant::now() + Duration::from_millis(250);
+    assert!(matches!(
+        ctx.get_with_retry(Duration::from_millis(10), read).await,
+        Err(PluginError::Timeout)
+    ));
+    assert_eq!(attempts.load(Ordering::Relaxed), 1);
+    ctx.background_deadline = Instant::now() + Duration::from_secs(5);
+    ctx.cancel.cancel();
+    assert!(matches!(
+        ctx.get_with_retry(Duration::from_secs(1), read).await,
+        Err(PluginError::Cancelled)
+    ));
+    assert_eq!(attempts.load(Ordering::Relaxed), 1);
+    Ok(())
 }
 
 #[cfg(test)]

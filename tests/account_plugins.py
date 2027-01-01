@@ -38,8 +38,12 @@ def replay(command):
             subprocess.run(["openssl", *args], cwd=directory, check=True, capture_output=True)
 
         ca = Path(directory) / "ca.pem"
+        # Both OpenSSL and the LibreSSL shipped with macOS support -config.
+        Path(directory, "ca.cnf").write_text(
+            "[req]\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\n[ca]\n"
+            "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                "-subj", "/CN=PanSou account fixture CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                "-subj", "/CN=PanSou account fixture CA", "-config", "ca.cnf",
                 "-keyout", "ca.key", "-out", ca.name)
         openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", f"/CN={QQ}",
                 "-keyout", "fixture.key", "-out", "fixture.csr")
@@ -160,19 +164,22 @@ def replay(command):
             "PORT": str(PORT), "CACHE_PATH": str(Path(directory) / "cache"), "PANSOU_MEMORY_MIB": "256",
             "TOKIO_WORKER_THREADS": "2", "ENABLED_PLUGINS": "qqpd,weibo,gying", "CHANNELS": "",
             "AUTH_ENABLED": "1", "AUTH_USERS": "reader:fixture",
-            "QQPD_COOKIE": cookies[QQ], "QQPD_CHANNELS": "pd97631607", "WEIBO_COOKIE": cookies[WEIBO],
-            "WEIBO_MOBILE_COOKIE": cookies[MOBILE], "WEIBO_UIDS": "123", "GYING_COOKIE": cookies[GYING],
+        }
+        accounts = {
+            "qqpd": {"cookie": cookies[QQ], "targets": "pd97631607"},
+            "weibo": {"cookie": cookies[WEIBO], "mobile_cookie": cookies[MOBILE], "targets": "123"},
+            "gying": {"cookie": cookies[GYING]},
         }
         try:
             command = [part.replace("{fixture_dir}", directory) for part in command]
-            run_server(command, settings, seen, errors)
+            run_server(command, settings, accounts, seen, errors)
         finally:
             proxy.shutdown()
             proxy.server_close()
             worker.join()
 
 
-def run_server(command, settings, seen, errors):
+def run_server(command, settings, accounts, seen, errors):
     import os
     import time
 
@@ -203,7 +210,11 @@ def run_server(command, settings, seen, errors):
             token = body["token"]
             query = {"src": "plugin", "kw": "Demo", "res": "all"}
             assert call("GET", "/api/accounts")[0] == 401
-            assert call("GET", "/api/accounts", token=token)[0] == 200
+            code, _, states = call("GET", "/api/accounts", token=token)
+            assert code == 200 and {s["plugin"]: s["state"] for s in states} == dict.fromkeys(accounts, "unconfigured")
+            for plugin, credentials in accounts.items():
+                code, _, state = call("POST", f"/api/accounts/{plugin}", {"action": "save", **credentials}, token)
+                assert code == 200 and state == {"plugin": plugin, "state": "configured"}
             assert call("POST", "/api/search", query)[0] == 401 and not seen
             code, headers, body = call("POST", "/api/search", query, token)
             assert code == 200 and headers.get("cache-control") == "no-store"
@@ -235,7 +246,7 @@ def run_server(command, settings, seen, errors):
                 server.terminate()
             server.wait(timeout=10)
         assert server.returncode == 0, server.returncode
-    print(f"8888 replay passed: {sum(seen.values())} fixture requests, access, cache, expiry and shutdown verified")
+    print(f"{PORT} replay passed: {sum(seen.values())} fixture requests, access, cache, expiry and shutdown verified")
 
 
 if __name__ == "__main__":

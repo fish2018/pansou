@@ -554,7 +554,7 @@ struct Action {
 
 pub(super) const MANAGEMENT: Registration = Registration {
     name: "woniu",
-    default_salt: "pansou_woniu_secret_2026",
+    salt: "pansou_woniu_secret_2026",
     body_limit: BODY_LIMIT,
     optional: true,
     open: |directory| Ok(Arc::new(Management::open(directory)?)),

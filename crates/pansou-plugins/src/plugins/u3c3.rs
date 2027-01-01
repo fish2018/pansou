@@ -1,16 +1,17 @@
 use crate::common::{
     AsyncPlugin, PluginError, SearchContext, ZERO_TIME,
-    html::{CHROME_91, HtmlRequest, clean, legacy_id},
+    html::{CHROME_91, clean, document, legacy_id},
     matches_keywords, utc_datetime,
 };
 use async_trait::async_trait;
 use dom_query::{Document, Selection};
+use encoding_rs::UTF_8;
 use pansou_core::{Link, Record};
 use regex::Regex;
 use std::{sync::LazyLock, time::Duration};
 use tokio::{
     sync::Mutex,
-    time::{Instant, timeout_at},
+    time::{Instant, timeout, timeout_at},
 };
 use url::Url;
 
@@ -26,15 +27,28 @@ struct Form {
     expires: Instant,
 }
 
-fn request(base: &Url, seconds: u64) -> HtmlRequest<'_> {
-    HtmlRequest {
-        base,
-        user_agent: CHROME_91,
-        cache_control: None,
-        max_bytes: 4 << 20,
-        retry_ms: &[500],
-        seconds,
+async fn page<T>(
+    ctx: &SearchContext,
+    base: &Url,
+    url: &Url,
+    budget: Duration,
+    parse: impl FnOnce(&Document) -> Result<T, PluginError>,
+) -> Result<T, PluginError> {
+    let request = ctx.get_with_retry(Duration::from_secs(6), || {
+        ctx.http
+            .get_routed_html(url.clone(), base, CHROME_91, 4 << 20, true, None)
+    });
+    let body = timeout(budget, request)
+        .await
+        .map_err(|_| PluginError::Timeout)??;
+    let doc = document(&body.bytes, UTF_8)?;
+    if !doc
+        .select_single("form#challenge-form, .cf-turnstile, .g-recaptcha, input[name='captcha']")
+        .is_empty()
+    {
+        return Err(PluginError::Protected);
     }
+    parse(&doc)
 }
 
 fn search_field(doc: &Document) -> Result<String, PluginError> {
@@ -139,15 +153,15 @@ impl U3c3 {
     pub fn new() -> Result<Self, url::ParseError> {
         Ok(Self {
             origins: [
-                Url::parse("https://u3c3.com/")?,
                 Url::parse("https://u3c3u3c3.u3c3u3c3u3c3.com/")?,
+                Url::parse("https://u3c3.com/")?,
             ],
             cached: Mutex::new(None),
         })
     }
 
     async fn form(&self, ctx: &SearchContext) -> Result<Form, PluginError> {
-        // Only one homepage fetch per refresh. Keep the origin and its form
+        // Only one refresh at a time. Keep the origin and its form
         // value together, and release the lock before any keyword request.
         let mut cached = self.cached.lock().await;
         if let Some(form) = cached.as_ref().filter(|f| Instant::now() < f.expires) {
@@ -157,7 +171,21 @@ impl U3c3 {
         let mut last_error = PluginError::Invalid;
         for origin in [first, 1 - first] {
             let base = &self.origins[origin];
-            match request(base, 10).parse_page(ctx, base, search_field).await {
+            // A stalled homepage must leave time for the other origin and
+            // the keyword request, even with a short custom plugin timeout.
+            let remaining = ctx
+                .background_deadline
+                .saturating_duration_since(Instant::now());
+            let budget = if origin == first {
+                remaining * 3 / 5
+            } else {
+                remaining / 2
+            };
+            if budget.is_zero() {
+                return Err(PluginError::Timeout);
+            }
+            let budget = budget.min(Duration::from_secs(10));
+            match page(ctx, base, base, budget, search_field).await {
                 Ok(value) => {
                     let form = Form {
                         origin,
@@ -167,7 +195,7 @@ impl U3c3 {
                     *cached = Some(form.clone());
                     return Ok(form);
                 }
-                Err(PluginError::Budget) => return Err(PluginError::Budget),
+                Err(error) if error.stops_details(true) => return Err(error),
                 Err(error) => last_error = error,
             }
         }
@@ -181,9 +209,10 @@ impl U3c3 {
         url.query_pairs_mut()
             .append_pair("search2", &form.value)
             .append_pair("search", keyword);
-        let rows = request(base, 15)
-            .parse_page(ctx, &url, |doc| listing(doc, keyword))
-            .await?;
+        let rows = page(ctx, base, &url, Duration::from_secs(15), |doc| {
+            listing(doc, keyword)
+        })
+        .await?;
         if !rows.is_empty() {
             ctx.publish(rows).await?;
         }
@@ -243,6 +272,73 @@ mod tests {
         );
         assert_eq!(datetime("2026-01-02 03:04:05"), "2026-01-02T03:04:05Z");
         assert_eq!(datetime("02-30 10:23"), ZERO_TIME);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn slow_home_leaves_time_for_backup_but_access_restrictions_stop()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let base = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+        let app = Router::new()
+            .route(
+                "/delayed",
+                get(|uri: Uri| async move {
+                    if uri.query().is_some() {
+                        return "<table><tbody></tbody></table>";
+                    }
+                    tokio::time::sleep(Duration::from_millis(650)).await;
+                    "<input name='search2' value='sample'>"
+                }),
+            )
+            .route(
+                "/slow",
+                get(|| async {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    ""
+                }),
+            )
+            .route(
+                "/limited",
+                get(|| async { axum::http::StatusCode::TOO_MANY_REQUESTS }),
+            )
+            .route(
+                "/verification",
+                get(|| async { "<form id='challenge-form'></form>" }),
+            )
+            .route(
+                "/good",
+                get(|uri: Uri| async move {
+                    if let Some(query) = uri.query() {
+                        assert_eq!(query, "search2=sample&search=test");
+                        "<table><tbody></tbody></table>"
+                    } else {
+                        "<input name='search2' value='sample'>"
+                    }
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        for (path, attempts) in [
+            ("delayed", 2),
+            ("slow", 3),
+            ("limited", 1),
+            ("verification", 1),
+        ] {
+            let plugin = U3c3 {
+                origins: [base.join(path)?, base.join("good")?],
+                cached: Mutex::new(None),
+            };
+            let (mut ctx, _messages) = crate::common::test_context(plugin.name())?;
+            ctx.background_deadline = Instant::now() + Duration::from_millis(1500);
+            let result = plugin.search(&ctx, "test").await;
+            match path {
+                "limited" => assert!(matches!(result, Err(PluginError::RateLimited))),
+                "verification" => assert!(matches!(result, Err(PluginError::Protected))),
+                _ => result?,
+            }
+            assert_eq!(ctx.http.limits().started_attempts(), attempts);
+        }
+        server.abort();
         Ok(())
     }
 

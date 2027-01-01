@@ -331,11 +331,10 @@ struct Login {
 impl QrLogin for Login {
     const SPEC: Spec = Spec {
         name: "qqpd",
-        default_salt: "pansou_qqpd_secret_2025",
+        salt: "pansou_qqpd_secret_2025",
         display: "qq_masked",
         days: 2,
         invalid_credentials: "请填写包含 p_skey 的 Cookie 和有效的频道号或 guild ID",
-        from_env: || Credentials::from_env("QQPD_COOKIE", None, Some("QQPD_CHANNELS")),
         build: |credentials, scope| {
             Ok(Arc::new(Qqpd::new(
                 credentials.cookie.trim(),

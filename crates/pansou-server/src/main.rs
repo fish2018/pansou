@@ -16,6 +16,7 @@ use pansou_service::{CheckRequest, CheckRequestError, Service};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    net::Ipv4Addr,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -342,6 +343,7 @@ struct Success {
 
 async fn health(
     State(service): State<Arc<Service>>,
+    Extension(limits): Extension<http::Limits>,
     Extension(auth): Extension<auth::Settings>,
     Extension(views): Extension<Arc<Views>>,
     Extension(management): Extension<Arc<Management>>,
@@ -365,6 +367,9 @@ async fn health(
         data["magnet_activity_version"] = json!(1);
         data["magnet_activity_mode"] = json!(mode);
     }
+    data["resources"]["http"] = limits.report();
+    data["resources"]["tokio_worker_threads"] =
+        json!(tokio::runtime::Handle::current().metrics().num_workers());
     data["resources"]["view_cache_weight"] = json!(views.cache.weighted_size());
     data["resources"]["view_cache_hits"] = json!(views.hits.load(Ordering::Relaxed));
     if config.plugins_enabled {
@@ -411,13 +416,15 @@ async fn cors(request: axum::extract::Request, next: Next) -> Response {
 
 #[cfg(test)]
 fn router(service: Arc<Service>, auth: auth::Settings) -> Router {
-    build_router(service, auth, Arc::default())
+    let limits = http::Limits::from_env(&service.config);
+    build_router(service, auth, Arc::default(), limits)
 }
 
 fn build_router(
     service: Arc<Service>,
     auth: auth::Settings,
     management: Arc<Management>,
+    limits: http::Limits,
 ) -> Router {
     let mut protected = Router::new()
         .route("/api/search", get(search_get).post(search_post))
@@ -432,7 +439,7 @@ fn build_router(
         ));
     }
     let router = protected
-        .route("/api/health", get(health))
+        .route("/api/health", get(health).layer(Extension(limits)))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/logout", post(auth::logout))
         .layer(Extension(auth))
@@ -495,8 +502,16 @@ async fn stop_or_reload(
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    let workers = Config::worker_threads();
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .enable_all()
+        .build()?
+        .block_on(run(workers))
+}
+
+async fn run(workers: usize) -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -508,11 +523,14 @@ async fn main() -> Result<()> {
     } else {
         auth::Auth::from_env()?
     };
-    let workers = tokio::runtime::Handle::current().metrics().num_workers();
     let config = Config::with_workers(workers);
     let limits = http::Limits::from_env(&config);
-    let host = if local_test { "127.0.0.1" } else { "0.0.0.0" };
-    let listener = tokio::net::TcpListener::bind((host, config.port)).await?;
+    let host = if local_test {
+        Ipv4Addr::LOCALHOST
+    } else {
+        Ipv4Addr::UNSPECIFIED
+    };
+    let listener = limits.listen(std::net::SocketAddrV4::new(host, config.port))?;
     let service = Service::new(config)?;
     let management = Arc::new(Management::new(&service.config)?);
     tracing::info!(workers,cpus=?std::thread::available_parallelism(),budget=?service.config.budget,"resource plan");
@@ -541,7 +559,7 @@ async fn main() -> Result<()> {
         "PanSou started"
     );
     management.start(&service);
-    let app = build_router(service.clone(), auth, management.clone());
+    let app = build_router(service.clone(), auth, management.clone(), limits);
     http::serve(listener, app, limits, shutdown).await;
     management.shutdown().await;
     service.shutdown().await?;

@@ -178,6 +178,9 @@ impl Limits {
     pub fn available_attempts(&self) -> usize {
         self.global.available_permits()
     }
+    pub fn per_host(&self) -> usize {
+        self.per_host
+    }
     // Acquire in the same order for search and checks. Bodies retain reservations through parsing.
     async fn reserve(
         &self,
@@ -513,6 +516,26 @@ impl Http {
         self.send(&url, request, max_bytes).await
     }
 
+    // The proxy-side DNS client retains the deployment's NO_PROXY exclusions.
+    fn proxy_dns(&self) -> &Client {
+        self.proxy_dns_client.as_ref().unwrap_or(&self.client)
+    }
+
+    /// Fetch a public JSON endpoint using proxy-side DNS when SOCKS5 is configured.
+    pub async fn get_json_with_proxy_dns(
+        &self,
+        url: Url,
+        headers: JsonHeaders<'_>,
+        max_bytes: usize,
+    ) -> Result<Body, Error> {
+        let request = Self::feed_headers(
+            self.proxy_dns().get(url.clone()),
+            headers,
+            "application/json, text/plain, */*",
+        )?;
+        self.send(&url, request, max_bytes).await
+    }
+
     pub async fn request_json(
         &self,
         url: Url,
@@ -547,6 +570,33 @@ impl Http {
             None => self.client.get(url.clone()),
         };
         request = Self::feed_headers(request, headers, accept)?;
+        self.send(&url, request, max_bytes).await
+    }
+
+    /// GET a public TanStack Start server function using the framework request headers.
+    pub async fn get_server_fn(
+        &self,
+        url: Url,
+        headers: JsonHeaders<'_>,
+        max_bytes: usize,
+    ) -> Result<Body, Error> {
+        if url.origin()
+            != Url::parse(headers.referer)
+                .map_err(|_| Error::Address)?
+                .origin()
+        {
+            return Err(Error::Address);
+        }
+        let request = self
+            .proxy_dns()
+            .get(url.clone())
+            .header("x-tsr-serverFn", "true")
+            .header("Sec-Fetch-Site", "same-origin");
+        let request = Self::feed_headers(
+            request,
+            headers,
+            "application/x-tss-framed, application/x-ndjson, application/json",
+        )?;
         self.send(&url, request, max_bytes).await
     }
 
@@ -621,6 +671,26 @@ impl Http {
         }
     }
 
+    /// Read a same-site jump endpoint without connecting to the indicated destination.
+    pub async fn redirect_target(
+        &self,
+        url: Url,
+        referer: &Url,
+        user_agent: &str,
+    ) -> Result<Url, Error> {
+        if url.origin() != referer.origin()
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err(Error::Address);
+        }
+        let request = Self::html_headers(self.proxy_dns().get(url.clone()), referer, user_agent);
+        match self.send_once(&url, request, 512 << 10, None).await? {
+            ResponseBody::Redirect(location) => Ok(location),
+            ResponseBody::Complete(_) => Err(Error::Address),
+        }
+    }
+
     pub async fn request_html(
         &self,
         url: Url,
@@ -646,7 +716,7 @@ impl Http {
         self.direct_client.is_some()
     }
 
-    /// For fixed upstreams that try direct access before using the deployment proxy.
+    /// For fixed upstreams that require a specific route or proxy-side DNS.
     pub async fn get_routed_html(
         &self,
         url: Url,
@@ -654,15 +724,23 @@ impl Http {
         user_agent: &str,
         max_bytes: usize,
         via_proxy: bool,
+        cache_control: Option<&str>,
     ) -> Result<Body, Error> {
         let client = if via_proxy {
-            self.proxy_dns_client.as_ref()
+            self.proxy_dns()
         } else {
-            self.direct_client.as_ref()
-        }
-        .unwrap_or(&self.client);
-        self.html_request(client, url, referer, user_agent, None, None, max_bytes)
-            .await
+            self.direct_client.as_ref().unwrap_or(&self.client)
+        };
+        self.html_request(
+            client,
+            url,
+            referer,
+            user_agent,
+            cache_control,
+            None,
+            max_bytes,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -1037,7 +1037,9 @@ async fn partial_snapshot_is_stable_across_restart_and_concurrent_reads_until_re
         &Default::default(),
     )?;
     let service = Service::with_plugins(config.clone(), plugins.clone())?;
-    let first = service.search(query()).await?;
+    let first = service.prepare_search(query()).await?;
+    assert!(first.cache_key().is_none());
+    let first = service.render_search(first).await;
     assert_eq!(first.sources["plugin"].state, "partial");
     let partial = service
         .store
@@ -1054,7 +1056,10 @@ async fn partial_snapshot_is_stable_across_restart_and_concurrent_reads_until_re
     assert_eq!(&first.merged_by_type["quark"][0].datetime, searched_at);
     service.shutdown().await?;
     let service = Service::with_plugins(config, plugins)?;
-    let restored = service.search(query()).await?;
+    let restored = service.prepare_search(query()).await?;
+    let stored_key = restored.cache_key();
+    assert!(stored_key.is_some());
+    let restored = service.render_search(restored).await;
     assert_eq!(restored.total, 1);
     assert_eq!(restored.sources["plugin"].state, "partial");
     assert_eq!(&restored.merged_by_type["quark"][0].datetime, searched_at);
@@ -1082,6 +1087,7 @@ async fn partial_snapshot_is_stable_across_restart_and_concurrent_reads_until_re
         .await?;
     assert_eq!(refreshed.total, 2);
     assert!(refreshed.sources["plugin"].generation > partial.generation);
+    assert!(service.prepare_search(query()).await?.cache_key() != stored_key);
     assert_eq!(service.search(query()).await?.total, 2);
     assert_eq!(a.calls.load(Ordering::SeqCst), 2);
     assert_eq!(b.calls.load(Ordering::SeqCst), 2);
@@ -1291,6 +1297,7 @@ async fn admission_rejects_full_queue_and_respects_timeouts() -> Result<()> {
     let service = Service::with_plugins(
         Config {
             search_admission_wait: Duration::from_millis(750),
+            search_admission_max_waiters: 3,
             ..config()
         },
         vec![Arc::new(OutOfOrder(AtomicUsize::new(1)))],
@@ -1298,18 +1305,54 @@ async fn admission_rejects_full_queue_and_respects_timeouts() -> Result<()> {
     let busy = service
         .owners
         .try_acquire_many(service.config.budget.max_batches as u32)?;
-    let queued = service
-        .admission_waiters
-        .try_acquire_many(MAX_ADMISSION_WAITERS as u32)?;
+    let queued = service.admission_waiters.try_acquire_many(3)?;
+    assert_eq!(service.resources()["admission_max_waiters"], 3);
+    assert_eq!(service.resources()["admission_waiters"], 3);
     let start = Instant::now();
     assert!(service.search(query()).await.is_err());
     assert_eq!(start.elapsed(), Duration::ZERO);
     drop(queued);
-    assert!(service.search(query()).await.is_err());
+    let (first, second) = tokio::join!(service.search(query()), service.search(query()));
+    assert!(first.is_err() && second.is_err());
     assert_eq!(start.elapsed(), Duration::from_millis(750));
     assert_eq!(service.resources()["admission_waiters"], 0);
     drop(busy);
     assert_eq!(service.search(query()).await?.total, 1);
+    service.shutdown().await
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_tg_batches_leave_source_permits_for_plugins() -> Result<()> {
+    let service = Service::with_plugins(
+        Config {
+            concurrency: 2,
+            outbound: 2, // One request at a time to t.me, across all keywords.
+            tg_backfill: true,
+            ..config()
+        },
+        vec![Arc::new(OutOfOrder(AtomicUsize::new(1)))],
+    )?;
+    let channel = Arc::new(Script(AtomicUsize::new(0)));
+    for word in ["first", "second"] {
+        service
+            .subscribe(
+                "tg",
+                std::iter::once((channel.name(), "1", None)),
+                &SearchRequest {
+                    kw: word.into(),
+                    ..query()
+                },
+                (Instant::now(), false),
+                SearchCache::Shared,
+                || vec![channel.clone()],
+            )
+            .await?;
+    }
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(channel.0.load(Ordering::SeqCst), 1);
+    let start = Instant::now();
+    assert_eq!(service.search(query()).await?.total, 1);
+    assert_eq!(start.elapsed(), Duration::ZERO);
     service.shutdown().await
 }
 

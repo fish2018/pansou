@@ -58,7 +58,7 @@ impl Budget {
         cgroup_bytes: Option<u64>,
         read: impl Fn(&str, usize) -> usize,
     ) -> Self {
-        let target_bytes = read("PANSOU_MEMORY_MIB", 256).saturating_mul(MIB).min(
+        let target_bytes = read("PANSOU_MEMORY_MIB", 1024).saturating_mul(MIB).min(
             cgroup_bytes
                 .and_then(|v| usize::try_from(v).ok())
                 .unwrap_or(usize::MAX),
@@ -78,7 +78,7 @@ impl Budget {
                 .min(1024 * MIB)
         };
         let disk = |key, default| if cache { share(key, default, 10) } else { 0 };
-        let pool_bytes = share("HTTP_POOL_MIB", 8, 16);
+        let pool_bytes = share("HTTP_POOL_MIB", 16, 16);
         let snapshot_bytes = share("SNAPSHOT_MIB", 512, 4);
         // Reserve room for a published snapshot and a copy being assembled per owner.
         let batch_bytes = (snapshot_bytes / 4).clamp(1, 4 * MIB);
@@ -92,23 +92,23 @@ impl Budget {
             pool_bytes,
             idle_per_host: read(
                 "HTTP_MAX_IDLE_PER_HOST",
-                read("UPSTREAM_MAX_IDLE_CONNS_PER_HOST", 8),
+                read("UPSTREAM_MAX_IDLE_CONNS_PER_HOST", 12),
             )
             .min(pool_bytes / (256 << 10))
             .min(64),
-            idle_timeout_seconds: read("UPSTREAM_IDLE_CONN_TIMEOUT_SECONDS", 90).clamp(1, 86400)
+            idle_timeout_seconds: read("UPSTREAM_IDLE_CONN_TIMEOUT_SECONDS", 60).clamp(1, 86400)
                 as u64,
             proxy_clients: read("CHECK_PROXY_CLIENTS", 128)
                 .min(pool_bytes / (64 << 10))
                 .max(1),
-            response_bytes: share("HTTP_INFLIGHT_MIB", 32, 5),
-            parser_bytes: share("HTTP_PARSER_MIB", 16, 10),
+            response_bytes: share("HTTP_INFLIGHT_MIB", 128, 5),
+            parser_bytes: share("HTTP_PARSER_MIB", 64, 10),
             detail_cache_bytes: 0,
             view_cache_bytes: 0,
-            l1_bytes: disk("CACHE_L1_MIB", 16),
-            redb_bytes: disk("CACHE_REDB_MIB", 8),
-            queue_bytes: disk("CACHE_QUEUE_MIB", 8),
-            check_cache_bytes: share("CHECK_CACHE_MIB", 8, 16),
+            l1_bytes: disk("CACHE_L1_MIB", 64),
+            redb_bytes: disk("CACHE_REDB_MIB", 16),
+            queue_bytes: disk("CACHE_QUEUE_MIB", 16),
+            check_cache_bytes: share("CHECK_CACHE_MIB", 16, 16),
             snapshot_bytes,
             batch_bytes,
             max_batches,
@@ -134,6 +134,7 @@ mod tests {
     fn upstream_pool_uses_legacy_settings_within_budget() {
         let plan = |override_limit: Option<usize>| {
             Budget::plan(2, true, None, |key, default| match key {
+                "HTTP_POOL_MIB" => 8,
                 "UPSTREAM_MAX_IDLE_CONNS_PER_HOST" => 110,
                 "UPSTREAM_IDLE_CONN_TIMEOUT_SECONDS" => 600,
                 "HTTP_MAX_IDLE_PER_HOST" => override_limit.unwrap_or(default),
@@ -169,6 +170,6 @@ mod tests {
         }
         let b = Budget::plan(2, false, None, |_, default| default);
         assert_eq!(b.l1_bytes + b.redb_bytes + b.queue_bytes, 0);
-        assert_eq!(b.response_bytes, 32 * MIB);
+        assert_eq!(b.response_bytes, 128 * MIB);
     }
 }

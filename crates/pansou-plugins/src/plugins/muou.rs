@@ -4,7 +4,10 @@ use std::sync::LazyLock;
 
 pub(super) static SOURCE: MirrorCatalog = MirrorCatalog {
     name: "muou",
-    mirrors: MIRRORS,
+    mirrors: crate::common::mirrors::Mirrors::new(MIRRORS),
+    short_paths: false,
+    list_seconds: 8,
+    detail_seconds: 6,
     detail_id: &DETAIL,
     retry_ms: &[200, 400],
     cache_control: Some("max-age=0"),
@@ -15,10 +18,11 @@ pub(super) static SOURCE: MirrorCatalog = MirrorCatalog {
 
 const MIRRORS: &[&str] = &[
     "https://www.muoua.top",
-    "http://www.muoua.top",
     "https://333.333291.xyz",
-    "http://333.333291.xyz",
+    "https://123.666291.xyz",
     "https://666.666291.xyz",
+    "http://www.muoua.top",
+    "http://333.333291.xyz",
     "http://666.666291.xyz",
 ];
 

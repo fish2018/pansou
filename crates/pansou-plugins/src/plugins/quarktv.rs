@@ -1,7 +1,7 @@
 use crate::common::{
     AsyncPlugin, PluginError, SearchContext, ZERO_TIME,
     html::{CHROME_124, Item, add_unique, clean, document, local_date, numeric_html_id},
-    matches_keywords, query_password, valid_target,
+    query_password, valid_target,
 };
 use async_trait::async_trait;
 use dom_query::Document;
@@ -225,10 +225,7 @@ async fn detail(
         }
     };
     let mut api = base.join("wp-json/postkit/v1/pan_view")?;
-    let visitor = format!("pk_{}", OffsetDateTime::now_utc().unix_timestamp_nanos());
-    api.query_pairs_mut()
-        .append_pair("post_id", &post_id)
-        .append_pair("visitor_id", &visitor);
+    api.query_pairs_mut().append_pair("post_id", &post_id);
     let body = fetch(ctx, limited, &api, &item.url, 10).await?;
     resources(&mut item.row, &body.bytes, ctx.tag_budget().as_deref_mut())?;
     Ok(item.row)
@@ -242,19 +239,17 @@ async fn run(ctx: &SearchContext, base: &Url, keyword: &str) -> Result<(), Plugi
         let body = fetch(ctx, &limited, &url, base, 15).await?;
         listing(base, &document(&body.bytes, UTF_8)?)?
     };
-    let keyword = keyword.to_lowercase();
-    // Spend the first requests on title matches. A summary alone can match
-    // a query even though the merged view will discard the resulting link.
-    items.sort_by_cached_key(|item| !item.row.title.to_lowercase().contains(&keyword));
+    let keyword = keyword.trim().to_lowercase();
+    // WordPress also returns loosely related posts. Only fetch the resources
+    // of titles that can actually be included in the merged view.
+    items.retain(|item| item.row.title.to_lowercase().contains(&keyword));
     let mut jobs = stream::iter(items)
         .map(|item| detail(ctx, &limited, base, item))
-        .buffer_unordered(4);
+        .buffer_unordered(2);
     let mut failure = None;
     while let Some(result) = jobs.next().await {
         match result {
-            Ok(row) if !row.links.is_empty() && matches_keywords(&row, &keyword) => {
-                ctx.publish(vec![row]).await?
-            }
+            Ok(row) if !row.links.is_empty() => ctx.publish(vec![row]).await?,
             Ok(_) => (),
             Err(PluginError::Budget) => return Err(PluginError::Budget),
             Err(error) => failure = Some(error),
@@ -297,7 +292,7 @@ impl AsyncPlugin for QuarkTv {
         "quarktv"
     }
     fn cache_version(&self) -> &str {
-        "2"
+        "3"
     }
     fn priority(&self) -> u8 {
         2
@@ -349,10 +344,12 @@ async fn replay_go_with_retries_and_post_id_override() -> Result<(), Box<dyn std
             }
         } else if uri.path().contains("pan_view") {
             assert_eq!(headers["referer"], format!("{origin}123.html"));
-            assert!(
-                uri.query()
-                    .is_some_and(|q| q.starts_with("post_id=321&visitor_id=pk_"))
-            );
+            assert_eq!(uri.query(), Some("post_id=321"));
+        } else {
+            assert_eq!(uri.path(), "/123.html");
+        }
+        if uri.path() == "/" && status == StatusCode::OK {
+            page.push_str(r#"<article class="excerpt"><header><h2><a href="/999.html">无关</a></h2></header><p class="note">仙逆</p></article>"#);
         }
         async move { (status, page) }
     }));

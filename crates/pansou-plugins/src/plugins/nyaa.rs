@@ -1,6 +1,6 @@
 use crate::common::{
     AsyncPlugin, PluginError, SearchContext, ZERO_TIME,
-    html::{CHROME_91, HtmlRequest},
+    html::{CHROME_91, document},
     matches_keywords,
 };
 use async_trait::async_trait;
@@ -12,7 +12,8 @@ use url::Url;
 pub struct Nyaa;
 
 fn record(row: &Selection<'_>) -> Option<Record> {
-    let title_link = row.select("td[colspan='2'] a");
+    // A comment counter can link to the same post immediately before its title.
+    let title_link = row.select_single("td[colspan='2'] a[href*='/view/']:not([href*='#'])");
     let href = title_link.attr("href")?;
     let path = href.split_once("/view/")?.1;
     let id = path
@@ -104,17 +105,17 @@ async fn run(ctx: &SearchContext, base: &Url, keyword: &str) -> Result<(), Plugi
         .append_pair("f", "0")
         .append_pair("c", "0_0")
         .append_pair("q", keyword);
-    let request = HtmlRequest {
-        base,
-        user_agent: CHROME_91,
-        cache_control: None,
-        max_bytes: 4 << 20,
-        seconds: 10,
-        retry_ms: &[200, 400],
+    // Resolve the fixed catalog hostname at the configured SOCKS proxy, as for
+    // TG. Tracker checks keep their independent, pinned address handling.
+    let rows = {
+        let body = ctx
+            .get_with_retry(std::time::Duration::from_secs(6), || {
+                ctx.http
+                    .get_routed_html(url.clone(), base, CHROME_91, 4 << 20, true, None)
+            })
+            .await?;
+        listing(&document(&body.bytes, encoding_rs::UTF_8)?, keyword)?
     };
-    let rows = request
-        .parse_page(ctx, &url, |doc| listing(doc, keyword))
-        .await?;
     if !rows.is_empty() {
         ctx.publish(rows).await?;
     }
@@ -146,13 +147,54 @@ mod tests {
     use std::sync::Arc;
 
     #[tokio::test]
+    async fn configured_socks_proxy_resolves_catalog_host() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use pansou_net::{Http, ProxyConfig};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let (mut ctx, _messages) = crate::common::test_context("nyaa")?;
+        ctx.http = Arc::new(Http::with_proxy(
+            1,
+            &pansou_core::Budget::from_env(1, true),
+            ProxyConfig::new(format!("socks5://{}", proxy.local_addr()?), String::new()),
+        )?);
+        let base = Url::parse("https://catalog.invalid/")?;
+        // Stop at the proxy handshake. No DNS lookup or outbound connection is needed.
+        let handshake = async {
+            let (mut socket, _) = proxy.accept().await?;
+            let mut greeting = [0; 3];
+            socket.read_exact(&mut greeting).await?;
+            assert_eq!(greeting, [5, 1, 0]);
+            socket.write_all(&[5, 0]).await?;
+            let mut connect = [0; 5];
+            socket.read_exact(&mut connect).await?;
+            assert_eq!(connect[..4], [5, 1, 0, 3]);
+            let mut host = vec![0; usize::from(connect[4])];
+            socket.read_exact(&mut host).await?;
+            assert_eq!(host, b"catalog.invalid");
+            assert_eq!(socket.read_u16().await?, 443);
+            Ok::<_, std::io::Error>(())
+        };
+        tokio::select! {
+            result = handshake => result?,
+            result = run(&ctx, &base, "demo") => panic!("missing proxy handshake: {result:?}"),
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn matches_english_query_and_go_magnets() -> Result<(), Box<dyn std::error::Error>> {
         let fixture: serde_json::Value =
             serde_json::from_str(include_str!("../../../../tests/fixtures/nyaa_go.json"))?;
         let listing_html = fixture["listing"]
             .as_str()
             .ok_or(PluginError::Invalid)?
-            .to_owned();
+            .replacen(
+                r#"<a href="/view/42""#,
+                r#"<a href="/view/42#comments">8</a><a href="/view/42""#,
+                1,
+            );
         let app = Router::new().route(
             "/",
             get(move |uri: Uri| async move {

@@ -1,6 +1,6 @@
 use crate::common::{
     AsyncPlugin, PluginError, SearchContext, ZERO_TIME, bounded_list,
-    html::{HtmlRequest, date_from_fields, escaped},
+    html::{date_from_fields, document, escaped},
     matches_keywords,
 };
 use async_trait::async_trait;
@@ -8,9 +8,10 @@ use dom_query::{Document, Selection};
 use encoding_rs::UTF_8;
 use futures_util::{StreamExt, stream};
 use pansou_core::{Link, Record};
+use pansou_net::JsonHeaders;
 use regex::Regex;
 use serde::Deserialize;
-use std::{collections::HashSet, sync::LazyLock};
+use std::{collections::HashSet, sync::LazyLock, time::Duration};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::time::timeout_at;
 use url::Url;
@@ -31,6 +32,8 @@ struct Hits {
 }
 #[derive(Deserialize)]
 struct Hit {
+    fid: Option<u32>,
+    files: Option<u32>,
     #[serde(default)]
     subject: String,
     #[serde(default)]
@@ -45,6 +48,7 @@ fn threads(body: &[u8], base: &Url) -> Result<Vec<(Url, Record)>, PluginError> {
         return Err(PluginError::Invalid);
     }
     let mut items = Vec::new();
+    let mut attachments = Vec::new();
     let mut seen = HashSet::new();
     for hit in response.data.hits {
         let title = hit.subject.trim();
@@ -67,7 +71,18 @@ fn threads(body: &[u8], base: &Url) -> Result<Vec<(Url, Record)>, PluginError> {
             .captures(url.as_str())
             .map(|m| m[1].to_owned())
             .unwrap_or_else(|| crc32fast::hash(url.as_str().as_bytes()).to_string());
-        items.push((
+        // The current endpoint returns 50 hits even for page_size=12. The
+        // movie/TV attachment forums (1–4) can fill that entire prefix with
+        // torrents. Prefer share posts, keeping attachments as a fallback.
+        let target = if matches!(hit.fid, Some(1..=4)) && hit.files.is_some_and(|n| n > 0) {
+            &mut attachments
+        } else {
+            &mut items
+        };
+        if target.len() >= 12 {
+            continue;
+        }
+        target.push((
             url,
             Record {
                 unique_id: format!("lou1-{id}"),
@@ -78,6 +93,9 @@ fn threads(body: &[u8], base: &Url) -> Result<Vec<(Url, Record)>, PluginError> {
         if items.len() == 12 {
             break;
         }
+    }
+    if items.is_empty() {
+        items = attachments;
     }
     if items.is_empty() {
         return Err(PluginError::Invalid);
@@ -233,36 +251,54 @@ fn detail(
     Ok(row)
 }
 
+async fn search_threads(
+    ctx: &SearchContext,
+    base: &Url,
+    keyword: &str,
+) -> Result<Vec<(Url, Record)>, PluginError> {
+    let search = base.join(&format!(
+        "search/api/search.php?page=1&page_size=12&q={}&sort=newest",
+        escaped(keyword, UTF_8, true)?
+    ))?;
+    let referer = base.join("search/")?;
+    let headers = JsonHeaders {
+        referer: referer.as_str(),
+        user_agent: AGENT,
+        language: "zh-CN,zh;q=0.9,en;q=0.8",
+        send_origin: false,
+        no_cache: false,
+    };
+    let body = ctx
+        .get_with_retry(Duration::from_secs(3), || {
+            ctx.http
+                .request_feed(search.clone(), headers, None, "application/json", 4 << 20)
+        })
+        .await?;
+    threads(&body.bytes, base)
+}
+
 async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), PluginError> {
     let keyword = keyword.trim();
     if keyword.is_empty() {
         return Err(PluginError::Invalid);
     }
-    let req = HtmlRequest {
-        base,
-        user_agent: AGENT,
-        cache_control: None,
-        max_bytes: 4 << 20,
-        retry_ms: &[200, 400],
-        seconds: 12,
-    };
-    let search = base.join(&format!(
-        "search/api/search.php?page=1&page_size=12&q={}",
-        escaped(keyword, UTF_8, true)?
-    ))?;
-    let items = threads(&req.fetch(ctx, &search, None).await?.bytes, base)?;
+    let items = search_threads(ctx, base, keyword).await?;
     let lower = keyword.to_lowercase();
     let mut results = stream::iter(items)
-        .map(|(url, row)| {
-            let req = &req;
-            async move {
-                req.parse_page(ctx, &url, |doc| {
-                    detail(doc, row, ctx.tag_budget().as_deref_mut())
+        .map(|(url, row)| async move {
+            let body = ctx
+                .get_with_retry(Duration::from_secs(2), || {
+                    ctx.http
+                        .request_html(url.clone(), base, AGENT, None, None, 4 << 20)
                 })
-                .await
-            }
+                .await?;
+            detail(
+                &document(&body.bytes, UTF_8)?,
+                row,
+                ctx.tag_budget().as_deref_mut(),
+            )
         })
-        .buffer_unordered(6);
+        .buffer_unordered(3);
     let mut failure = None;
     let mut found = false;
     while let Some(result) = results.next().await {
@@ -274,7 +310,7 @@ async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), Plugi
                 }
             }
             Ok(_) => (),
-            Err(PluginError::Budget) => return Err(PluginError::Budget),
+            Err(err) if err.stops_details(true) => return Err(err),
             Err(err) => failure = Some(err),
         }
     }
@@ -291,6 +327,9 @@ async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), Plugi
 impl AsyncPlugin for Lou1 {
     fn name(&self) -> &str {
         "lou1"
+    }
+    fn cache_version(&self) -> &str {
+        "2"
     }
     fn priority(&self) -> u8 {
         1
@@ -322,6 +361,49 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
     use tokio::{net::TcpListener, sync::Notify};
+
+    #[test]
+    fn cloud_threads_after_attachment_prefix_are_not_cut_off()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = Url::parse(BASE)?;
+        let mut hits: Vec<_> = (1..=15)
+            .map(|n| {
+                serde_json::json!({
+                    "fid": 3, "files": 1, "subject": "电影", "thread_url": format!("thread-{n}.htm")
+                })
+            })
+            .collect();
+        let response =
+            |hits: &[Value]| serde_json::json!({"ok":true, "data":{"hits":hits}}).to_string();
+        assert_eq!(threads(response(&hits).as_bytes(), &base)?.len(), 12);
+        hits.push(serde_json::json!({"fid":13, "files":1, "subject":"电影", "thread_url":"thread-16.htm"}));
+        hits.push(
+            serde_json::json!({"fid":3, "files":0, "subject":"电影", "thread_url":"thread-17.htm"}),
+        );
+        let found = threads(response(&hits).as_bytes(), &base)?;
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].1.unique_id, "lou1-16");
+        assert_eq!(found[1].1.unique_id, "lou1-17");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn listing_does_not_retry_rejections() -> Result<(), Box<dyn std::error::Error>> {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let app = Router::new().fallback(get(move || async move {
+            count.fetch_add(1, Ordering::Relaxed);
+            StatusCode::FORBIDDEN
+        }));
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let base = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let (ctx, _messages) = crate::common::test_context(Lou1.name())?;
+        assert!(search_threads(&ctx, &base, "电影").await.is_err());
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        server.abort();
+        Ok(())
+    }
 
     #[tokio::test]
     async fn publishes_finished_detail_while_first_post_is_pending()
@@ -405,9 +487,15 @@ mod tests {
             assert_eq!(headers["user-agent"], AGENT);
             let n = counter.fetch_add(1, Ordering::Relaxed);
             if n < 2 {
+                assert_eq!(headers["accept"], "application/json");
+                assert!(
+                    headers["referer"]
+                        .to_str()
+                        .is_ok_and(|v| v.ends_with("/search/"))
+                );
                 assert_eq!(
                     uri.query(),
-                    Some("page=1&page_size=12&q=%E4%BB%99%E9%80%86")
+                    Some("page=1&page_size=12&q=%E4%BB%99%E9%80%86&sort=newest")
                 );
             }
             let body = pages[uri.path()].as_str().map(str::to_owned);

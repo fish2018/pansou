@@ -287,13 +287,14 @@ async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), Plugi
     )?;
     let mut rows = stream::iter(items)
         .map(|item| resolve(ctx, base, item))
-        .buffered(4);
+        .buffer_unordered(4);
     let lower = keyword.to_lowercase();
     let mut failure = None;
     while let Some(result) = rows.next().await {
         match result {
             Ok(Some(row)) if matches_keywords(&row, &lower) => ctx.publish(vec![row]).await?,
             Ok(_) => (),
+            Err(err) if err.stops_details(true) => return Err(err),
             Err(err) => failure = Some(err),
         }
     }
@@ -307,6 +308,9 @@ impl AsyncPlugin for Miosou {
     }
     fn priority(&self) -> u8 {
         2
+    }
+    fn independent_details(&self) -> bool {
+        true
     }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
         let base = Url::parse(BASE)?;
@@ -376,6 +380,41 @@ mod tests {
         assert_eq!(calls.load(Ordering::Relaxed), 2);
         assert_eq!(ctx.http.limits().reserved_bytes(), (0, 0));
         assert_eq!(ctx.http.limits().available_attempts(), 1);
+        server.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rejected_detail_stops_lookups_and_keeps_direct_rows() -> anyhow::Result<()> {
+        let app = Router::new()
+            .route(
+                "/miov1/search",
+                get(|| async {
+                    let snapshot = json!({"merged_by_type":{"quark":[
+                        {"url":"https://pan.quark.cn/s/demo","note":"demo"},
+                        {"share_ref":"first"}, {"share_ref":"second"}
+                    ]}});
+                    format!("event: snapshot\ndata: {snapshot}\n\n")
+                }),
+            )
+            .route(
+                "/miov1/share/detail",
+                get(|| async { StatusCode::FORBIDDEN }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let base = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let (ctx, mut messages) = crate::common::test_context(Miosou.name())?;
+
+        assert!(Miosou.independent_details());
+        assert!(matches!(
+            run(&ctx, "demo", &base).await,
+            Err(PluginError::Network(_))
+        ));
+        assert_eq!(messages.try_recv()?.1[0].title, "demo");
+        assert!(messages.try_recv().is_err());
+        assert_eq!(ctx.http.limits().started_attempts(), 2);
+        assert_eq!(ctx.http.limits().reserved_bytes(), (0, 0));
         server.abort();
         Ok(())
     }

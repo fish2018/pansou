@@ -2,6 +2,7 @@ use super::{
     PluginError, SearchContext, ZERO_TIME,
     html::{CHROME_124, HtmlRequest, document, escaped},
     matches_keywords,
+    mirrors::{Attempt, Mirrors},
 };
 use dom_query::{Document, Selection};
 use encoding_rs::UTF_8;
@@ -32,6 +33,7 @@ static SEARCH: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(crate) struct Site {
     pub base: &'static str,
+    pub mirrors: Option<&'static Mirrors<'static>>,
     pub first_page: fn(&str) -> String,
     pub marker: &'static str,
     pub items: &'static str,
@@ -43,6 +45,7 @@ pub(crate) struct Site {
     pub retry_ms: &'static [u64],
     pub concurrency: usize,
     pub follow_referer: bool,
+    pub allow_private_details: bool,
 }
 
 pub(crate) struct Catalog {
@@ -164,6 +167,11 @@ pub(crate) fn share(raw: &str, nearby: &str, extra_hosts: bool) -> Option<Link> 
 }
 
 impl Catalog {
+    #[cfg(test)]
+    pub(crate) fn site(&self) -> &Site {
+        self.site
+    }
+
     async fn fetch(
         &self,
         ctx: &SearchContext,
@@ -244,16 +252,12 @@ impl Catalog {
         }
     }
 
-    pub async fn run(
+    async fn listing(
         &self,
         ctx: &SearchContext,
         keyword: &str,
         base: &Url,
-    ) -> Result<(), PluginError> {
-        let keyword = keyword.trim();
-        if keyword.is_empty() {
-            return Ok(());
-        }
+    ) -> Result<(Vec<Entry>, Url, Option<PluginError>), PluginError> {
         let site = self.site;
         let first = base.join(&(site.first_page)(&escaped(keyword, UTF_8, true)?))?;
         let mut referer = base.clone();
@@ -269,6 +273,7 @@ impl Catalog {
             }
             let body = match self.fetch(ctx, &next, &referer).await {
                 Ok(body) => body,
+                Err(err) if err.stops_details(true) => return Err(err),
                 Err(err) => {
                     failure = Some(err);
                     break;
@@ -282,11 +287,10 @@ impl Catalog {
             if site.follow_referer {
                 referer = next.clone();
             }
-            for entry in doc
-                .select(site.items)
-                .iter()
-                .filter_map(|node| (site.entry)(&node, base))
-            {
+            let items = doc.select(site.items);
+            let mut parsed = false;
+            for entry in items.iter().filter_map(|node| (site.entry)(&node, base)) {
+                parsed = true;
                 if !ids.insert(entry.row.unique_id.clone()) {
                     continue;
                 }
@@ -298,6 +302,10 @@ impl Catalog {
                     break;
                 }
             }
+            if !items.is_empty() && !parsed {
+                failure = Some(PluginError::Invalid);
+                break;
+            }
             let href = doc
                 .select_single("#page a.page-next[title='下一页']")
                 .attr_or("href", "");
@@ -306,11 +314,40 @@ impl Catalog {
             };
             next = url;
         }
-        let detail_referer = if site.follow_referer {
-            &referer
-        } else {
-            &first
-        };
+        if entries.is_empty()
+            && let Some(error) = failure
+        {
+            return Err(error);
+        }
+        let detail_referer = if site.follow_referer { referer } else { first };
+        Ok((entries, detail_referer, failure))
+    }
+
+    #[cfg(test)]
+    pub async fn run(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+        base: &Url,
+    ) -> Result<(), PluginError> {
+        self.run_listing(
+            ctx,
+            keyword,
+            self.listing(ctx, keyword, base).await?,
+            Attempt::default(),
+        )
+        .await
+    }
+
+    async fn run_listing(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+        (entries, detail_referer, mut failure): (Vec<Entry>, Url, Option<PluginError>),
+        attempt: Attempt,
+    ) -> Result<(), PluginError> {
+        let site = self.site;
+        let detail_referer = &detail_referer;
         let lower = keyword.to_lowercase();
         // IDs were deduplicated in page order. Publish completed details
         // immediately and let the shared result view apply its stable ranking.
@@ -320,10 +357,12 @@ impl Catalog {
         while let Some(result) = results.next().await {
             match result {
                 Ok(Some(row)) if matches_keywords(&row, &lower) => {
-                    ctx.publish(vec![Arc::unwrap_or_clone(row)]).await?
+                    attempt
+                        .publish(ctx, vec![Arc::unwrap_or_clone(row)])
+                        .await?
                 }
                 Ok(_) => (),
-                Err(err @ (PluginError::Budget | PluginError::Cancelled)) => return Err(err),
+                Err(err) if err.stops_details(!site.allow_private_details) => return Err(err),
                 Err(err) => failure = Some(err),
             }
         }
@@ -331,14 +370,36 @@ impl Catalog {
     }
 
     pub async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
-        let base = Url::parse(self.site.base)?;
+        self.search_encoded(ctx, keyword, keyword.trim()).await
+    }
+
+    pub async fn search_encoded(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+        query: &str,
+    ) -> Result<(), PluginError> {
+        let keyword = keyword.trim();
+        if keyword.is_empty() {
+            return Ok(());
+        }
         let deadline = ctx
             .background_deadline
             .min(Instant::now() + Duration::from_secs(25));
         tokio::select! {
             biased;
             _ = ctx.cancel.cancelled() => Err(PluginError::Cancelled),
-            result = timeout_at(deadline, self.run(ctx, keyword, &base)) => result.map_err(|_| PluginError::Timeout)?,
+            result = timeout_at(deadline, async {
+                if let Some(mirrors) = self.site.mirrors {
+                    mirrors.first(ctx, |raw, attempt| async move {
+                        let listing = self.listing(ctx, query, &Url::parse(raw)?).await?;
+                        self.run_listing(ctx, keyword, listing, attempt).await
+                    }).await
+                } else {
+                    let listing = self.listing(ctx, query, &Url::parse(self.site.base)?).await?;
+                    self.run_listing(ctx, keyword, listing, Attempt::default()).await
+                }
+            }) => result.map_err(|_| PluginError::Timeout)?,
         }
     }
 }

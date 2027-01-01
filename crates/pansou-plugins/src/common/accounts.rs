@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     path::PathBuf,
     sync::{Arc, PoisonError, RwLock},
 };
@@ -34,31 +34,12 @@ pub struct Credentials {
     pub(crate) targets: String,
 }
 
-impl Credentials {
-    pub(crate) fn from_env(
-        cookie: &str,
-        mobile: Option<&str>,
-        targets: Option<&str>,
-    ) -> Option<Self> {
-        Some(Self {
-            cookie: env::var(cookie)
-                .ok()
-                .filter(|value| !value.trim().is_empty())?,
-            mobile_cookie: mobile.and_then(|key| env::var(key).ok()),
-            targets: targets
-                .and_then(|key| env::var(key).ok())
-                .unwrap_or_default(),
-        })
-    }
-}
-
 pub(crate) struct Spec {
     pub name: &'static str,
-    pub default_salt: &'static str,
+    pub salt: &'static str,
     pub days: i64,
     pub display: &'static str,
     pub invalid_credentials: &'static str,
-    pub from_env: fn() -> Option<Credentials>,
     pub build: fn(&Credentials, [u8; 16]) -> Result<Source>,
 }
 
@@ -94,8 +75,7 @@ impl CredentialStore {
             state::move_record(&legacy, &file, RECORD_LIMIT)?;
         }
         let credentials = match state::read_record::<Option<Credentials>>(&file, RECORD_LIMIT) {
-            Ok(Some(credentials)) => credentials,
-            Ok(None) => (spec.from_env)(),
+            Ok(record) => record.flatten(),
             Err(_) => {
                 tracing::warn!(plugin = name, "ignoring unreadable account state");
                 None
@@ -133,7 +113,7 @@ impl CredentialStore {
             .transpose()
             .map_err(|_| SaveError::Invalid(self.spec.invalid_credentials))?;
         let store = self.clone();
-        // Finish the commit even on disconnect. An explicit null masks environment defaults.
+        // Finish the commit even on disconnect.
         tokio::spawn(async move {
             let _guard = store.writes.lock().await;
             let root = store.directory.root.join(store.spec.name);
@@ -199,7 +179,7 @@ pub(crate) trait Protocol: Sized + Send + Sync + 'static {
 pub(crate) const fn register<P: Protocol>() -> Registration {
     Registration {
         name: P::SPEC.name,
-        default_salt: P::SPEC.default_salt,
+        salt: P::SPEC.salt,
         body_limit: CredentialStore::BODY_LIMIT,
         optional: false,
         open: |directory| Ok(Arc::new(Accounts::<P>::load(directory)?)),

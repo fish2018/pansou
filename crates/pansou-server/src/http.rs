@@ -6,6 +6,7 @@ use pansou_core::{Config, number};
 use std::{
     future::{Future, poll_fn},
     io::{self, IoSlice},
+    net::SocketAddrV4,
     pin::{Pin, pin},
     sync::{Arc, Mutex},
     task::{Context, Poll},
@@ -13,7 +14,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpSocket, TcpStream},
     sync::Semaphore,
     task::JoinSet,
     time::{Instant, Sleep, sleep, sleep_until},
@@ -27,6 +28,7 @@ pub(super) struct Limits {
     write: Duration,
     idle: Duration,
     connections: usize,
+    backlog: u32,
 }
 
 impl Limits {
@@ -42,14 +44,32 @@ impl Limits {
             let value = number(key, default as usize) as u64;
             Duration::from_secs(if value <= MAX_SECONDS { value } else { default })
         };
-        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             read: seconds("HTTP_READ_TIMEOUT", read),
             write: seconds("HTTP_WRITE_TIMEOUT", write),
-            idle: seconds("HTTP_IDLE_TIMEOUT", 120),
-            connections: number("HTTP_MAX_CONNS", cpus.saturating_mul(200).max(1000))
-                .min(Semaphore::MAX_PERMITS),
+            idle: seconds("HTTP_IDLE_TIMEOUT", 60),
+            connections: number("HTTP_MAX_CONNS", 16384).min(Semaphore::MAX_PERMITS),
+            backlog: number("HTTP_LISTEN_BACKLOG", 8192).min(i32::MAX as usize) as u32,
         }
+    }
+
+    pub(super) fn report(self) -> serde_json::Value {
+        serde_json::json!({
+            "max_connections": self.connections,
+            "listen_backlog": self.backlog,
+            "read_timeout_seconds": self.read.as_secs(),
+            "write_timeout_seconds": self.write.as_secs(),
+            "idle_timeout_seconds": self.idle.as_secs(),
+        })
+    }
+
+    pub(super) fn listen(self, address: SocketAddrV4) -> io::Result<TcpListener> {
+        let socket = TcpSocket::new_v4()?;
+        // Match TcpListener::bind's reuse policy while setting our own backlog.
+        #[cfg(not(windows))]
+        socket.set_reuseaddr(true)?;
+        socket.bind(address.into())?;
+        socket.listen(self.backlog)
     }
 }
 
@@ -127,6 +147,7 @@ async fn serve_connection(
     limits: Limits,
     stop: CancellationToken,
 ) -> anyhow::Result<()> {
+    socket.set_nodelay(true)?;
     let first_read = Instant::now() + limits.read;
     let deadlines = Arc::new(Mutex::new(Deadlines {
         at: first_read,

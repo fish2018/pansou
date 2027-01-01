@@ -99,7 +99,7 @@ impl ThePirateBay {
         let body = timeout(
             Duration::from_secs(3),
             ctx.http
-                .get_routed_html(url, base, CHROME_124, 1 << 20, via_proxy),
+                .get_routed_html(url, base, CHROME_124, 1 << 20, via_proxy, None),
         )
         .await
         .map_err(|_| PluginError::Timeout)??;

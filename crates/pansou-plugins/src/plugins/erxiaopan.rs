@@ -18,6 +18,7 @@ impl Erxiaopan {
     pub fn new(bytes: usize) -> Self {
         static SITE: Site = Site {
             base: BASE,
+            mirrors: None,
             first_page: |kw| format!("/index.php/vod/search/wd/{kw}.html"),
             marker: ".module-search-item, .mac_total",
             items: ".module-search-item",
@@ -28,6 +29,7 @@ impl Erxiaopan {
             max_bytes: 4 << 20,
             retry_ms: &[300, 600],
             concurrency: 5,
+            allow_private_details: true,
             follow_referer: true,
         };
         Self(Catalog::new(&SITE, bytes))

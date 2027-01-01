@@ -557,11 +557,14 @@ def search_concurrency_cases(go, rust):
             worker.join()
 
 
+def woniu_account_id(user):
+    return hashlib.sha256((user + "pansou_woniu_secret_2026").encode()).hexdigest()
+
+
 def woniu_cases(go, rust):
     user = "fixture-account"
-    salt = "contract-fixture-salt"
     root = "/woniu/"
-    account_id = hashlib.sha256((user + salt).encode()).hexdigest()
+    account_id = woniu_account_id(user)
     hashed = root + account_id
     original = "https://wn4k.com"
     replacement = "https://fixture.invalid"
@@ -569,7 +572,6 @@ def woniu_cases(go, rust):
         "AUTH_ENABLED": "1",
         "AUTH_USERS": "alice:local-fixture,bob:fixture",
         "AUTH_JWT_SECRET": "pansou-http-contract-test-key",
-        "WONIU_HASH_SALT": salt,
     }
     headers = {"Content-Type": "application/json"}
     login = json.dumps({"username": "alice", "password": "local-fixture"})
@@ -742,7 +744,7 @@ def woniu_session_cases(rust):
         return {**headers, "Authorization": f"Bearer {data['token']}"}
 
     def manage(port, headers, action, account="one", **data):
-        account_id = hashlib.sha256((account + "contract").encode()).hexdigest()
+        account_id = woniu_account_id(account)
         code, _, response = request(port, "POST", "/woniu/" + account_id,
                                     json.dumps(dict(action=action, **data)), headers)
         compare(f"Rust Woniu session {action} HTTP", code, 200)
@@ -770,10 +772,9 @@ def woniu_session_cases(rust):
             base = f"http://127.0.0.1:{site.server_port}"
             settings = {"CACHE_PATH": cache, "CACHE_ENABLED": "1", "PROXY": "",
                         "ASYNC_RESPONSE_TIMEOUT": "1",
-                        "ENABLED_PLUGINS": "woniu", "AUTH_ENABLED": "1", "AUTH_USERS": "admin:fixture,guest:fixture",
-                        "WONIU_HASH_SALT": "contract"}
+                        "ENABLED_PLUGINS": "woniu", "AUTH_ENABLED": "1", "AUTH_USERS": "admin:fixture,guest:fixture"}
             directory = Path(cache) / "accounts"
-            account_id = hashlib.sha256(b"onecontract").hexdigest()
+            account_id = woniu_account_id("one")
             account_file = directory / "woniu" / f"{account_id}.json"
             config_file = directory / "woniu/woniu_config.json"
             state_file = directory / "woniu/state.json"

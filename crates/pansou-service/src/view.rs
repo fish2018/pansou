@@ -62,7 +62,7 @@ impl SearchView {
                 .tg
                 .iter()
                 .chain(&self.plugin_progress)
-                .any(|p| p.state != "cached")
+                .any(|p| !p.cache_hit)
         {
             return None;
         }

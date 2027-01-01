@@ -2,11 +2,12 @@ use super::{
     PluginError, SearchContext, ZERO_TIME,
     html::{CHROME_91, HtmlRequest, document, escaped},
     matches_keywords,
+    mirrors::{Attempt, Mirrors},
 };
 use dom_query::{Document, Selection};
 use encoding_rs::UTF_8;
 use futures_util::{StreamExt, stream};
-use pansou_core::{Link, MediaEvidence, MediaTagBudget, Record, link_type};
+use pansou_core::{Link, MediaEvidence, MediaTagBudget, Record, link_type, parse_link};
 use regex::Regex;
 use std::{
     collections::HashSet,
@@ -17,7 +18,10 @@ use url::Url;
 
 pub(crate) struct MirrorCatalog {
     pub name: &'static str,
-    pub mirrors: &'static [&'static str],
+    pub mirrors: Mirrors<'static>,
+    pub short_paths: bool,
+    pub list_seconds: u64,
+    pub detail_seconds: u64,
     pub retry_ms: &'static [u64],
     pub cache_control: Option<&'static str>,
     pub detail_id: &'static LazyLock<Regex>,
@@ -97,6 +101,24 @@ pub(crate) fn serial_info(item: &Selection<'_>) -> (String, Vec<String>) {
     )
 }
 
+// The original Go snapshots retain the extraction code only in the query.
+// Compare the Rust field to the URL in the original fixture independently.
+pub(crate) fn replay_passwords(rows: &mut serde_json::Value) -> Result<(), PluginError> {
+    for row in rows.as_array_mut().ok_or(PluginError::Invalid)? {
+        for link in row["links"].as_array_mut().ok_or(PluginError::Invalid)? {
+            let raw = link["url"].as_str().ok_or(PluginError::Invalid)?;
+            if !raw.starts_with("https://") && !raw.starts_with("http://") {
+                continue;
+            }
+            let password = super::query_password(&Url::parse(raw)?, &["pwd"]);
+            if !password.is_empty() && link["password"].as_str().unwrap_or_default().is_empty() {
+                link["password"] = password.into();
+            }
+        }
+    }
+    Ok(())
+}
+
 impl MirrorCatalog {
     fn item(&self, item: &Selection<'_>, collect_tags: bool) -> Option<Item> {
         let anchor = item.select(".video-info-header h3 a");
@@ -149,7 +171,11 @@ impl Downloads {
             return Some("ed2k");
         }
         let url = Url::parse(raw).ok()?;
-        if !matches!(url.scheme(), "https" | "http") {
+        if !matches!(url.scheme(), "https" | "http")
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.port().is_some()
+        {
             return None;
         }
         let host = url.host_str()?;
@@ -199,29 +225,30 @@ impl Downloads {
         let mut seen = HashSet::new();
         let mut tags = super::media_tags::LinkEvidence::default();
         let tagging = budget.is_some();
-        let mut add =
-            |url: &str, direct: bool, evidence: Option<MediaEvidence>| -> Result<(), PluginError> {
-                let kind = self.kind(url);
-                if tagging && kind.is_some() {
-                    tags.observe(url, "", evidence);
+        let mut add = |url: &str, evidence: Option<MediaEvidence>| -> Result<(), PluginError> {
+            let url = url.trim();
+            let kind = self.kind(url);
+            if tagging && kind.is_some() {
+                tags.observe(url, "", evidence);
+            }
+            if seen.contains(url) {
+                return Ok(());
+            }
+            if let Some(kind) = kind {
+                if row.links.len() >= 256 {
+                    return Err(PluginError::Budget);
                 }
-                if direct && seen.contains(url) {
-                    return Ok(());
-                }
-                if let Some(kind) = kind {
-                    if row.links.len() >= 256 {
-                        return Err(PluginError::Budget);
-                    }
-                    seen.insert(url.to_owned());
-                    row.links.push(Link {
-                        kind: kind.into(),
-                        url: url.into(),
-                        datetime: ZERO_TIME.into(),
-                        ..Default::default()
-                    });
-                }
-                Ok(())
-            };
+                seen.insert(url.to_owned());
+                row.links.push(Link {
+                    kind: kind.into(),
+                    url: url.into(),
+                    password: parse_link(url, "").map(|l| l.password).unwrap_or_default(),
+                    datetime: ZERO_TIME.into(),
+                    ..Default::default()
+                });
+            }
+            Ok(())
+        };
         for line in container.select(".module-row-one").iter() {
             let local = budget
                 .as_deref_mut()
@@ -232,15 +259,12 @@ impl Downloads {
                         512,
                     )
                 });
-            if let Some(raw) = line
-                .select_single("[data-clipboard-text]")
-                .attr("data-clipboard-text")
-            {
-                add(&raw, false, local)?;
+            for button in line.select("[data-clipboard-text]").iter() {
+                add(&button.attr_or("data-clipboard-text", ""), local)?;
             }
             if matches!(self, Self::ClipboardAndLinks) {
                 for a in line.select("a[href]").iter() {
-                    add(&a.attr_or("href", ""), true, local)?;
+                    add(&a.attr_or("href", ""), local)?;
                 }
             }
         }
@@ -253,9 +277,30 @@ impl Downloads {
             } else {
                 None
             };
-            tags.apply(&mut row.links, fallback);
+            tags.apply_by_url(&mut row.links, fallback);
         }
         Ok(row)
+    }
+}
+
+// MacCMS fills its empty search counter in the footer. A search form alone
+// can also appear on an unrelated page, so require an explicit zero.
+pub(crate) fn empty_search(doc: &Document) -> bool {
+    static ZERO: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"^\s*\$\(['"]\.mac_total['"]\)\.text\(\s*(?:0|'0'|"0")\s*\);?\s*$"#)
+            .unwrap_or_else(|e| panic!("{e}"))
+    });
+    let counter = doc.select_single(".search-stat .mac_total");
+    if counter.is_empty() {
+        return false;
+    }
+    match counter.text().trim() {
+        "0" => true,
+        "" => doc
+            .select("script")
+            .iter()
+            .any(|s| ZERO.is_match(&s.text())),
+        _ => false,
     }
 }
 
@@ -267,7 +312,11 @@ impl MirrorCatalog {
             cache_control: if detail { None } else { self.cache_control },
             max_bytes: if detail { 6 << 20 } else { 4 << 20 },
             retry_ms: self.retry_ms,
-            seconds: if detail { 6 } else { 8 },
+            seconds: if detail {
+                self.detail_seconds
+            } else {
+                self.list_seconds
+            },
         }
     }
 
@@ -287,6 +336,7 @@ impl MirrorCatalog {
             && doc
                 .select_single(".module-search-list, .module-search, .module-empty, .module-null")
                 .is_empty()
+            && !empty_search(&doc)
         {
             return Err(PluginError::Invalid);
         }
@@ -308,6 +358,9 @@ impl MirrorCatalog {
                 .ok_or(PluginError::Budget)?;
             rows.push(item);
         }
+        if !items.is_empty() && rows.is_empty() {
+            return Err(PluginError::Invalid);
+        }
         Ok(rows)
     }
 
@@ -315,40 +368,41 @@ impl MirrorCatalog {
         &self,
         ctx: &SearchContext,
         keyword: &str,
-        bases: &[&str],
+        bases: &Mirrors<'_>,
     ) -> Result<(), PluginError> {
-        let path = format!(
-            "/index.php/vod/search/wd/{}.html",
-            escaped(keyword, UTF_8, true)?
-        );
-        let mut mirrors = stream::FuturesUnordered::new();
-        for raw in bases {
-            let base = Url::parse(raw)?;
-            let path = &path;
-            mirrors.push(async move {
-                let items = self.list(ctx, &base, path).await?;
-                Ok::<_, PluginError>((base, items))
-            });
-        }
-        let mut empty = false;
-        let mut failure = PluginError::Invalid;
-        let (base, items) = loop {
-            match mirrors.next().await {
-                Some(Ok((_, rows))) if rows.is_empty() => empty = true,
-                Some(Ok(found)) => break found,
-                Some(Err(err)) => failure = err,
-                None if empty => return Ok(()),
-                None => return Err(failure),
-            }
+        let query = escaped(keyword, UTF_8, true)?;
+        let path = if self.short_paths {
+            format!("/vodsearch/-------------.html?wd={query}")
+        } else {
+            format!("/index.php/vod/search/wd/{query}.html")
         };
-        // Cancel losing mirrors before queueing details on the same outbound pool.
-        drop(mirrors);
-        let request = &self.request(&base, true);
+        let path = path.as_str();
+        bases
+            .first(ctx, |raw, attempt| async move {
+                let base = Url::parse(raw)?;
+                let items = self.list(ctx, &base, path).await?;
+                self.details(ctx, keyword, &base, items, attempt).await
+            })
+            .await
+    }
+
+    async fn details(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+        base: &Url,
+        items: Vec<Item>,
+        attempt: Attempt,
+    ) -> Result<(), PluginError> {
+        let request = &self.request(base, true);
         let mut details = stream::iter(items)
             .map(|item| async move {
-                let url = request
-                    .base
-                    .join(&format!("/index.php/vod/detail/id/{}.html", item.id))?;
+                let path = if self.short_paths {
+                    format!("/voddetail/{}.html", item.id)
+                } else {
+                    format!("/index.php/vod/detail/id/{}.html", item.id)
+                };
+                let url = request.base.join(&path)?;
                 let body = request.fetch(ctx, &url, None).await?;
                 let doc = document(&body.bytes, UTF_8)?;
                 self.downloads.parse(
@@ -365,9 +419,10 @@ impl MirrorCatalog {
         while let Some(result) = details.next().await {
             match result {
                 Ok(row) if !row.links.is_empty() && matches_keywords(&row, &lower) => {
-                    ctx.publish(vec![row]).await?
+                    attempt.publish(ctx, vec![row]).await?
                 }
                 Ok(_) => (),
+                Err(error) if error.stops_details(true) => return Err(error),
                 Err(error) => failure = Some(error),
             }
         }
@@ -382,7 +437,7 @@ impl MirrorCatalog {
         tokio::select! {
             biased;
             _ = ctx.cancel.cancelled() => Err(PluginError::Cancelled),
-            result = timeout_at(ctx.background_deadline, self.run(ctx, keyword, self.mirrors)) => result.map_err(|_| PluginError::Timeout)?,
+            result = timeout_at(ctx.background_deadline, self.run(ctx, keyword, &self.mirrors)) => result.map_err(|_| PluginError::Timeout)?,
         }
     }
 }
@@ -443,10 +498,10 @@ mod tests {
             serve(Router::new().fallback(get(|| async { "bad page" }))).await?;
         for source in [Vod::Huban.site(), Vod::Muou.site()] {
             let (ctx, mut messages) = crate::common::test_context(source.name)?;
-            source.run(&ctx, "仙逆", &[&empty]).await?;
+            source.run(&ctx, "仙逆", &Mirrors::new(&[&empty])).await?;
             assert!(messages.try_recv().is_err());
             assert!(matches!(
-                source.run(&ctx, "仙逆", &[&invalid]).await,
+                source.run(&ctx, "仙逆", &Mirrors::new(&[&invalid])).await,
                 Err(PluginError::Invalid)
             ));
             let pages = fixture.clone();
@@ -484,9 +539,12 @@ mod tests {
                 async move { response }
             }));
             let (good, server) = serve(app).await?;
-            let mirrors = [empty.as_str(), good.as_str(), invalid.as_str()];
+            let urls = [invalid.as_str(), good.as_str()];
+            let mirrors = Mirrors::new(&urls);
             source.run(&ctx, "仙逆 4K", &mirrors).await?;
-            crate::common::compare_fixture(messages.try_recv()?.1, fixture[source.name].clone())?;
+            let mut expected = fixture[source.name].clone();
+            replay_passwords(&mut expected)?;
+            crate::common::compare_fixture(messages.try_recv()?.1, expected)?;
             assert_eq!(details.load(Ordering::Relaxed), 2);
             assert!(matches!(
                 source.run(&ctx, "仙逆 4K", &mirrors).await,
@@ -504,6 +562,98 @@ mod tests {
         }
         empty_server.abort();
         invalid_server.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn new_catalogs_retry_bad_details_on_their_own_origin()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for source in [
+            Vod::Labi.site(),
+            Vod::Huban.site(),
+            Vod::Xiaoban.site(),
+            &crate::plugins::wanou::SOURCE,
+            &crate::plugins::ouge::SOURCE,
+        ] {
+            let (ctx, mut messages) = crate::common::test_context(source.name)?;
+            let mut origins = Vec::new();
+            let mut handles = Vec::new();
+            for id in [1, 2] {
+                let (search, detail) = if source.short_paths {
+                    (
+                        "/vodsearch/-------------.html?wd=demo",
+                        format!("/voddetail/{id}.html"),
+                    )
+                } else {
+                    (
+                        "/index.php/vod/search/wd/demo.html",
+                        format!("/index.php/vod/detail/id/{id}.html"),
+                    )
+                };
+                let (base, handle) = serve(Router::new().fallback(get(move |uri: Uri| {
+                    let page = if uri == search {
+                        format!("<div class='module-search-item'><div class='video-info-header'><h3><a href='{detail}'>demo</a></h3></div></div>").repeat(2)
+                    } else {
+                        assert_eq!(uri.path(), detail);
+                        if id == 1 {
+                            "<h1>invalid detail</h1>".into()
+                        } else {
+                            "<div id='download-list'><div class='module-row-one'><a data-clipboard-text='https://pan.quark.cn/s/demo'></a></div></div>".into()
+                        }
+                    };
+                    async move {page}
+                }))).await?;
+                origins.push(base);
+                handles.push(handle);
+            }
+            let urls = [origins[0].as_str(), origins[1].as_str()];
+            source.run(&ctx, "demo", &Mirrors::new(&urls)).await?;
+            let (name, rows) = messages.try_recv()?;
+            assert_eq!(name.as_ref(), source.name);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].unique_id, format!("{}-2", source.name));
+            assert_eq!(rows[0].links.len(), 1);
+            assert!(messages.try_recv().is_err());
+            for handle in handles {
+                handle.abort();
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_empty_count_is_required_without_a_results_container() {
+        let page = |n: &str| {
+            Document::from(format!(r#"<div class="search-stat"><strong class="mac_total"></strong></div><script>$(".mac_total").text('{n}');</script>"#).as_str())
+        };
+        assert!(empty_search(&page("0")));
+        assert!(!empty_search(&page("10")));
+        assert!(!empty_search(&page("")));
+        assert!(!empty_search(&Document::from(
+            "<script>$('.mac_total').text('0');</script>"
+        )));
+    }
+
+    #[test]
+    fn multiple_clipboard_buttons_keep_distinct_shares_and_codes() -> Result<(), PluginError> {
+        let doc = Document::from(
+            r#"<div id="download-list"><div class="module-row-one">
+            <a data-clipboard-text=" https://pan.baidu.com/s/demo?pwd=abcd "></a>
+            <a data-clipboard-text="https://pan.baidu.com/s/demo?pwd=abcd"></a>
+            <a data-clipboard-text="https://115.com/s/test#password=demo"></a>
+            <a data-clipboard-text="https://user@pan.quark.cn/s/test"></a>
+        </div></div>"#,
+        );
+        let row = Vod::Xiaoban.site().downloads.parse(
+            &doc,
+            &doc.select("#download-list"),
+            Record::default(),
+            "",
+            None,
+        )?;
+        assert_eq!(row.links.len(), 2);
+        assert_eq!(row.links[0].password, "abcd");
+        assert_eq!(row.links[1].password, "demo");
         Ok(())
     }
 

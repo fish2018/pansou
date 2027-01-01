@@ -5,7 +5,10 @@ use std::sync::LazyLock;
 
 pub(super) static SOURCE: MirrorCatalog = MirrorCatalog {
     name: "huban",
-    mirrors: MIRRORS,
+    mirrors: crate::common::mirrors::Mirrors::new(MIRRORS),
+    short_paths: false,
+    list_seconds: 8,
+    detail_seconds: 6,
     detail_id: &DETAIL,
     retry_ms: &[100],
     cache_control: None,
@@ -26,9 +29,11 @@ pub(super) static SOURCE: MirrorCatalog = MirrorCatalog {
 };
 
 const MIRRORS: &[&str] = &[
-    "http://121.205.88.174:16969",
     "http://103.40.14.172:16968",
+    "http://38.76.197.172:16969",
+    "http://121.205.88.174:16969",
     "http://xhban.xyz:20720",
+    "http://xhban.xyz",
 ];
 
 static DETAIL: LazyLock<Regex> =

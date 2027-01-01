@@ -1,5 +1,8 @@
 use std::{env, path::PathBuf, time::Duration};
 
+// An explicit empty ENABLED_PLUGINS still means no plugins.
+pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xuexizhinan,yunso,yunsou,zxzj";
+
 #[derive(Clone)]
 pub struct Config {
     pub port: u16,
@@ -11,6 +14,7 @@ pub struct Config {
     pub outbound: usize,
     pub window: Duration,
     pub search_admission_wait: Duration,
+    pub search_admission_max_waiters: usize,
     pub plugin_timeout: Duration,
     pub plugin_batch: Duration,
     pub tg_timeout: Duration,
@@ -56,8 +60,15 @@ pub fn cache_root() -> PathBuf {
 }
 
 impl Config {
+    pub fn worker_threads() -> usize {
+        // Use the CPU quota visible to this process. Bound automatic stack
+        // reservations on large hosts, but honor an explicit worker count.
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        number("TOKIO_WORKER_THREADS", cpus.min(16))
+    }
+
     pub fn from_env() -> Self {
-        Self::with_workers(std::thread::available_parallelism().map_or(1, usize::from))
+        Self::with_workers(Self::worker_threads())
     }
     pub fn with_workers(workers: usize) -> Self {
         let cache_enabled = enabled("CACHE_ENABLED");
@@ -65,7 +76,17 @@ impl Config {
         if channels.is_empty() {
             channels.push("tgsearchers7".into());
         }
-        let plugins = csv(&env::var("ENABLED_PLUGINS").unwrap_or_default());
+        let plugins = csv(env::var("ENABLED_PLUGINS")
+            .as_deref()
+            .unwrap_or(DEFAULT_PLUGINS));
+        let plugins_enabled = enabled("ASYNC_PLUGIN_ENABLED");
+        let plugin_count = if plugins_enabled { plugins.len() } else { 0 };
+        let automatic_concurrency = (channels.len() + plugin_count + 10).min(256);
+        // Zero explicitly requests immediate rejection when all batches are busy.
+        let admission_ms = env::var("SEARCH_ADMISSION_WAIT_MS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(100);
         let seconds = |key, default| Duration::from_secs(number(key, default).min(86400) as u64);
         Self {
             budget: crate::Budget::from_env(workers, cache_enabled),
@@ -73,15 +94,14 @@ impl Config {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(8888),
-            concurrency: number("CONCURRENCY", channels.len() + plugins.len() + 10).min(512),
+            concurrency: number("CONCURRENCY", automatic_concurrency).min(512),
             channels,
             plugins,
-            plugins_enabled: enabled("ASYNC_PLUGIN_ENABLED"),
+            plugins_enabled,
             outbound: number("OUTBOUND_MAX_CONCURRENCY", 128).min(1024),
             window: seconds("ASYNC_RESPONSE_TIMEOUT", 4),
-            search_admission_wait: Duration::from_millis(
-                number("SEARCH_ADMISSION_WAIT_MS", 0).min(1000) as u64,
-            ),
+            search_admission_wait: Duration::from_millis(admission_ms.min(1000)),
+            search_admission_max_waiters: number("SEARCH_ADMISSION_MAX_WAITERS", 64).min(512),
             plugin_timeout: seconds("PLUGIN_TIMEOUT", 10),
             plugin_batch: seconds("PLUGIN_BATCH_TIMEOUT_SECONDS", 0),
             tg_timeout: seconds("TG_CHANNEL_REQUEST_TIMEOUT_SECONDS", 10),
@@ -95,7 +115,7 @@ impl Config {
                 Ok("true" | "1")
             ),
             cache: cache_enabled.then(cache_root),
-            cache_bytes: number("CACHE_MAX_SIZE", 100).saturating_mul(1 << 20),
+            cache_bytes: number("CACHE_MAX_SIZE", 512).saturating_mul(1 << 20),
             cache_shards: env::var("CACHE_SHARDS").map_or(4, |s| s.trim().parse().unwrap_or(0)),
             ttl: Duration::from_secs(number("CACHE_TTL", 60).min(525600) as u64 * 60),
             http_compression: matches!(env::var("ENABLE_COMPRESSION").as_deref(), Ok("true" | "1")),

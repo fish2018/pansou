@@ -36,6 +36,50 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      - name: 构建本机架构的验证镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: pansou:smoke
+          cache-from: type=gha,scope=pansou-docker
+
+      - name: 用发布的 Compose 配置验证资源预算和服务就绪
+        env:
+          PANSOU_IMAGE: pansou:smoke
+          PANSOU_PUBLISH: 127.0.0.1:18888
+        run: |
+          docker compose config --quiet
+          trap 'docker compose logs --tail 50; docker compose down -v' EXIT
+          docker compose up -d --pull never --wait --wait-timeout 75
+          docker compose exec -T pansou sh -ec '
+            test "$(ulimit -Sn)" -ge 65536
+            test "$(cat /proc/sys/net/core/somaxconn)" = 8192
+            test "$(cat /proc/sys/net/ipv4/tcp_max_syn_backlog)" = 8192
+          '
+          curl -fsS --max-time 5 http://127.0.0.1:18888/api/health > "$RUNNER_TEMP/health.json"
+          python3 - "$RUNNER_TEMP/health.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as response:
+              health = json.load(response)
+          assert health["status"] == "ok"
+          resources = health["resources"]
+          workers = resources["tokio_worker_threads"]
+          assert 1 <= workers <= 16
+          budget = resources["budget"]
+          assert budget["target_bytes"] == 1024 ** 3
+          assert budget["max_batches"] == (1024 - 16 - 2 * workers - 128) // 32
+          assert budget["idle_per_host"] == resources["outbound_per_host"] == 12
+          assert resources["http"]["max_connections"] == 16384
+          assert resources["http"]["listen_backlog"] == 8192
+          assert resources["http"]["idle_timeout_seconds"] == 60
+          assert resources["source_concurrency"] == min(health["channels_count"] + health["plugin_count"] + 10, 256)
+          assert resources["outbound_limit"] == 128
+          assert resources["admission_max_waiters"] == 64
+          assert resources["admission_wait_ms"] == 100
+          PY
+
       - name: 登录 GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3

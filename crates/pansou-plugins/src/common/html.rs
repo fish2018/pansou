@@ -1,4 +1,7 @@
-use super::{AsyncPlugin, PluginError, SearchContext};
+use super::{
+    AsyncPlugin, PluginError, SearchContext,
+    mirrors::{Attempt, Mirrors},
+};
 use async_trait::async_trait;
 use dom_query::{Document, Matcher, Selection};
 use encoding_rs::{Encoding, UTF_8};
@@ -6,7 +9,11 @@ use futures_util::{StreamExt, stream};
 use pansou_core::{Link, Record, link_type};
 use regex::Regex;
 use serde::Deserialize;
-use std::{collections::HashSet, sync::LazyLock, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 use time::{Date, OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 use tokio::time::{sleep, timeout, timeout_at};
 use url::Url;
@@ -101,6 +108,7 @@ pub(crate) struct HtmlSource {
 
 // Limits and parser capabilities are fixed by the plugin, even for external overrides.
 pub(crate) struct Options {
+    pub mirrors: Option<&'static Mirrors<'static>>,
     pub limits: (usize, usize),
     pub detail_seconds: Option<u64>,
     pub detail_attempts: Option<usize>,
@@ -122,6 +130,7 @@ pub(crate) struct Options {
 
 impl Options {
     pub const DEFAULT: Self = Self {
+        mirrors: None,
         limits: (4 << 20, 6 << 20),
         detail_seconds: None,
         detail_attempts: None,
@@ -151,10 +160,11 @@ impl Options {
     };
 }
 
+#[derive(Clone)]
 pub struct HtmlPlugin {
     source: &'static HtmlSource,
-    rule: Rule,
-    version: String,
+    rule: Arc<Rule>,
+    version: Arc<str>,
     pub(crate) base: Url,
 }
 
@@ -368,8 +378,8 @@ impl HtmlPlugin {
         }
         Ok(Self {
             source,
-            version: super::sha256_hex(raw),
-            rule,
+            version: super::sha256_hex(raw).into(),
+            rule: Arc::new(rule),
             base,
         })
     }
@@ -425,6 +435,12 @@ impl HtmlPlugin {
         };
         let options = &self.source.options;
         if doc.select_single_matcher(&rule.container.0).is_empty() {
+            if rule.output == "duoduo"
+                && doc.select_single_matcher(&rule.items.0).is_empty()
+                && super::mirror_catalog::empty_search(doc)
+            {
+                return Ok(Vec::new());
+            }
             return Err(PluginError::Invalid);
         }
         let mut seen = HashSet::new();
@@ -609,7 +625,11 @@ impl HtmlPlugin {
         .await
     }
 
-    async fn run(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
+    async fn fetch_list(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+    ) -> Result<Vec<Item>, PluginError> {
         let mut url = self.base.join(&self.rule.path)?;
         let form = match self.source.search {
             Search::Form => {
@@ -628,11 +648,38 @@ impl HtmlPlugin {
                 None
             }
         };
+        let body = self.fetch(ctx, &url, form.as_deref(), false).await?;
+        self.list(&self.document(&body.bytes)?, &keyword.to_lowercase())
+    }
+
+    async fn run(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
+        if let Some(mirrors) = self
+            .source
+            .options
+            .mirrors
+            .filter(|m| m.primary() == Some(self.base.as_str()))
+        {
+            return mirrors
+                .first(ctx, |raw, attempt| async move {
+                    let parser = Self {
+                        base: Url::parse(raw)?,
+                        ..self.clone()
+                    };
+                    parser.search_origin(ctx, keyword, attempt).await
+                })
+                .await;
+        }
+        self.search_origin(ctx, keyword, Attempt::default()).await
+    }
+
+    async fn search_origin(
+        &self,
+        ctx: &SearchContext,
+        keyword: &str,
+        attempt: Attempt,
+    ) -> Result<(), PluginError> {
+        let items = self.fetch_list(ctx, keyword).await?;
         let keyword = keyword.to_lowercase();
-        let items = {
-            let body = self.fetch(ctx, &url, form.as_deref(), false).await?;
-            self.list(&self.document(&body.bytes)?, &keyword)?
-        };
         let mut results = stream::iter(items)
             .map(|item| async move {
                 let body = self.fetch(ctx, &item.url, None, true).await?;
@@ -648,10 +695,12 @@ impl HtmlPlugin {
                         rows.retain(|row| super::matches_keywords(row, &keyword));
                     }
                     if !rows.is_empty() {
-                        ctx.publish(rows).await?;
+                        attempt.publish(ctx, rows).await?;
                     }
                 }
-                Err(error @ (PluginError::Budget | PluginError::Cancelled)) => return Err(error),
+                Err(error) if error.stops_details(self.source.options.mirrors.is_some()) => {
+                    return Err(error);
+                }
                 Err(error) => failure = Some(error),
             }
         }
@@ -971,7 +1020,11 @@ mod tests {
                 let date = OffsetDateTime::parse(&results[0].datetime, &Rfc3339)?;
                 results[0].datetime = date.replace_offset(UtcOffset::UTC).format(&Rfc3339)?;
             }
-            crate::common::compare_fixture(results, fixture["results"].clone())?;
+            let mut expected = fixture["results"].clone();
+            if name == "duoduo" {
+                crate::common::mirror_catalog::replay_passwords(&mut expected)?;
+            }
+            crate::common::compare_fixture(results, expected)?;
             assert_eq!(
                 calls.load(Ordering::Relaxed),
                 if name == "jutoushe" { 3 } else { 2 }

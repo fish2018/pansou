@@ -1576,6 +1576,7 @@ dependencies = [
  "num-bigint",
  "pansou-core",
  "pansou-net",
+ "percent-encoding",
  "prost",
  "regex",
  "serde",

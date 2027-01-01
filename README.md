@@ -203,14 +203,14 @@ curl -X POST http://localhost:8888/api/search \
 | CACHE_ENABLED | 是否启用搜索缓存 | `true` |
 | CACHE_PATH | 缓存目录 | `cache` |
 | CACHE_TTL | 缓存有效期（分钟） | `60` |
-| CACHE_MAX_SIZE | 缓存容量（MiB） | `100` |
+| CACHE_MAX_SIZE | 磁盘缓存逻辑容量（MiB） | `512` |
 | CACHE_SHARDS | 磁盘缓存分片数 | `4` |
 | ASYNC_RESPONSE_TIMEOUT | 首次响应等待时间（秒） | `4` |
 | PLUGIN_TIMEOUT | 单个插件超时时间（秒） | `10` |
 | TG_CHANNEL_REQUEST_TIMEOUT_SECONDS | 单个频道请求超时时间（秒） | `10` |
 | PLUGIN_BACKFILL_ENABLED | 插件后台补齐 | `true` |
 | TG_BACKFILL_ENABLED | TG后台补齐 | `true` |
-| PANSOU_MEMORY_MIB | 服务内存预算（MiB） | `256` |
+| PANSOU_MEMORY_MIB | 服务内存预算（MiB） | `1024` |
 
 更多参数请参考[部署参数与容量规划](docs/系统开发设计文档.md#10-部署参数与容量规划)。
 

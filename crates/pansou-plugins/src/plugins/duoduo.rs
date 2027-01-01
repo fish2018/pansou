@@ -5,9 +5,17 @@ use dom_query::{Document, Selection};
 use pansou_core::Record;
 use url::Url;
 
+static MIRRORS: crate::common::mirrors::Mirrors<'static> = crate::common::mirrors::Mirrors::new(&[
+    "https://tv.214521.xyz/",
+    "https://yydsys.de5.net/",
+    "https://pan.yydsys.de/",
+    "https://tv.yydsys.top/",
+    "https://tv.yydsys.cc/",
+]);
+
 const RULE: &str = r##"schema_version = 1
 id = "duoduo"
-target = "https://tv.yydsys.top/"
+target = "https://tv.214521.xyz/"
 method = "GET"
 encoding = "UTF-8"
 selector = "dom_query@0.30.1"
@@ -49,10 +57,14 @@ pub(super) const SOURCE: HtmlSource = HtmlSource {
     detail: |_, doc, content, item, budget| detail(doc, content, item.row, budget),
     options: Options {
         priority: 2,
+        mirrors: Some(&MIRRORS),
         title: |anchor| anchor.text().trim().to_owned(),
         detail_seconds: Some(6),
         list_cache_control: Some("max-age=0"),
         independent_details: true,
+        prepare_replay: |fixture, _| {
+            crate::common::mirror_catalog::replay_passwords(&mut fixture.results)
+        },
         replay_local_dates: false,
         ..Options::DEFAULT
     },

@@ -7,7 +7,7 @@ use pansou_core::{Config, SearchRequest, SearchResponse};
 use pansou_net::Http;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{env, sync::Arc};
+use std::sync::Arc;
 
 pub type Source = Arc<dyn AsyncPlugin>;
 
@@ -20,7 +20,7 @@ pub trait Host: Sync {
 
 pub struct Registration {
     pub name: &'static str,
-    pub(crate) default_salt: &'static str,
+    pub(crate) salt: &'static str,
     pub body_limit: usize,
     pub(crate) optional: bool,
     pub(crate) open: fn(Arc<AccountDirectory>) -> Result<Arc<dyn Manager>>,
@@ -66,7 +66,7 @@ pub(crate) trait Manager: Send + Sync {
 pub struct AccountPlugin {
     pub name: &'static str,
     pub body_limit: usize,
-    salt: String,
+    salt: &'static str,
     manager: Arc<dyn Manager>,
 }
 
@@ -91,7 +91,7 @@ impl AccountPlugin {
         }
         let hash = Sha256::new()
             .chain_update(param)
-            .chain_update(&self.salt)
+            .chain_update(self.salt)
             .finalize();
         AccountPage::Redirect(hex::encode(hash))
     }
@@ -143,13 +143,9 @@ pub(crate) fn load(
             }
             Err(error) => return Err(error),
         };
-        let salt = env::var(format!("{}_HASH_SALT", name.to_ascii_uppercase()))
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| registration.default_salt.into());
         plugins.push(Arc::new(AccountPlugin {
             name,
-            salt,
+            salt: registration.salt,
             body_limit: registration.body_limit,
             manager,
         }));

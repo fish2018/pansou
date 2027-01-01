@@ -39,7 +39,6 @@ pub use view::{SearchView, ViewKey};
 mod tests;
 
 type Source = Arc<dyn AsyncPlugin>;
-const MAX_ADMISSION_WAITERS: usize = 16;
 
 pub fn publish_budget(window: Duration) -> Duration {
     window
@@ -71,6 +70,8 @@ struct Progress {
     snapshot: Arc<Snapshot>,
     pending: usize,
     state: &'static str,
+    // Both a live batch and a stored snapshot can report "partial".
+    cache_hit: bool,
 }
 impl Progress {
     fn cached(snapshot: Arc<Snapshot>) -> Self {
@@ -83,6 +84,7 @@ impl Progress {
             snapshot,
             pending: 0,
             state,
+            cache_hit: true,
         }
     }
     fn unreachable() -> Self {
@@ -90,6 +92,7 @@ impl Progress {
             snapshot: Arc::default(),
             pending: 0,
             state: "unreachable",
+            cache_hit: false,
         }
     }
 
@@ -119,7 +122,7 @@ enum Subscription {
 
 impl Subscription {
     fn has_cached_records(&self) -> bool {
-        matches!(self, Self::Ready(p) if matches!(p.state, "cached" | "partial") && !p.snapshot.records.is_empty())
+        matches!(self, Self::Ready(p) if p.cache_hit && !p.snapshot.records.is_empty())
     }
 
     async fn read(self, wait: bool) -> Progress {
@@ -206,6 +209,7 @@ pub struct Service {
     tasks: TaskTracker,
     cancel: DropGuard,
     logical: Arc<Semaphore>,
+    tg_slots: Arc<Semaphore>,
     owners: Arc<Semaphore>,
     admission_waiters: Semaphore,
     liveness: StdMutex<liveness::Registry>,
@@ -252,7 +256,7 @@ impl Service {
         let http = Arc::new(Http::with_proxy(config.outbound, &config.budget, proxy)?);
         config.budget.l1_bytes += std::mem::take(&mut config.budget.view_cache_bytes);
         if config.cache.is_some() {
-            config.budget.view_cache_bytes = (config.budget.l1_bytes / 8).min(2 << 20);
+            config.budget.view_cache_bytes = (config.budget.l1_bytes / 8).min(8 << 20);
             config.budget.l1_bytes -= config.budget.view_cache_bytes;
         }
         let (store, disk) = Store::open_with_checks(&config)?;
@@ -268,12 +272,13 @@ impl Service {
             .map(|disk| disk.key("adaptive-v1", "", &hex::encode(http.proxy_scope()), ""));
         let timing = StdMutex::new(timing::Timing::new(&config, &plugins, scope));
         Ok(Arc::new(Self {
+            tg_slots: Arc::new(Semaphore::new(http.limits().per_host())),
             http,
             tg_gate: Arc::default(),
             store,
             logical: Arc::new(Semaphore::new(config.concurrency.max(1))),
             owners: Arc::new(Semaphore::new(config.budget.max_batches)),
-            admission_waiters: Semaphore::new(MAX_ADMISSION_WAITERS),
+            admission_waiters: Semaphore::new(config.search_admission_max_waiters),
             liveness: StdMutex::new(liveness::Registry::default()),
             check,
             config,
@@ -300,10 +305,15 @@ impl Service {
                 .unwrap_or_else(std::sync::PoisonError::into_inner).adaptive.report(),
             "response_reserved_bytes":response,
             "parser_reserved_bytes":parser,
+            "source_concurrency":self.config.concurrency,
+            "outbound_limit":self.config.outbound,
+            "outbound_per_host":limits.per_host(),
+            "admission_wait_ms":self.config.search_admission_wait.as_millis(),
             "outbound_attempts":limits.started_attempts(),
             "outbound_active":self.config.outbound.max(1)-limits.available_attempts(),
             "active_batches":self.config.budget.max_batches-self.owners.available_permits(),
-            "admission_waiters":MAX_ADMISSION_WAITERS-self.admission_waiters.available_permits(),
+            "admission_max_waiters":self.config.search_admission_max_waiters,
+            "admission_waiters":self.config.search_admission_max_waiters-self.admission_waiters.available_permits(),
         })
     }
     pub fn plugin_names(&self) -> Vec<&str> {
@@ -622,7 +632,7 @@ impl Service {
             // Hold the empty key slot while waiting so ordinary requests for
             // the same key share one admission attempt.
             let may_wait = active.is_none() && !req.refresh;
-            let permit = self.admit(request_deadline, may_wait).await;
+            let permit = self.admit(start, may_wait).await;
             ensure!(!self.cancel.token().is_cancelled(), "service stopping");
             let Some(permit) = permit else {
                 return ready_progress(Progress {
@@ -637,8 +647,8 @@ impl Service {
             let (concurrency, batch, background) = if kind == "tg" {
                 let concurrency = config
                     .concurrency
-                    .clamp(1, 512)
-                    .min(config.outbound.max(1))
+                    .max(1)
+                    .min(self.http.limits().per_host())
                     .min(sources.len().max(1));
                 let batch = if config.tg_batch.is_zero() {
                     config.tg_timeout
@@ -674,6 +684,7 @@ impl Service {
                 snapshot,
                 pending: sources.len(),
                 state: "running",
+                cache_hit: false,
             });
             let flight = Arc::new(Flight {
                 tx,
@@ -725,19 +736,20 @@ impl Service {
         Ok(Some(Subscription::Running { rx, deadline }))
     }
 
-    async fn admit(&self, deadline: Instant, may_wait: bool) -> Option<OwnedSemaphorePermit> {
+    async fn admit(&self, start: Instant, may_wait: bool) -> Option<OwnedSemaphorePermit> {
         let wait = self.config.search_admission_wait;
-        if !wait.is_zero() && deadline <= Instant::now() {
+        if !wait.is_zero() && start.elapsed() >= self.config.window {
             return None;
         }
         if let Ok(permit) = self.owners.clone().try_acquire_owned() {
             return Some(permit);
         }
-        if !may_wait || wait.is_zero() {
+        // Time spent behind another caller holding the same key counts too.
+        let deadline = start + wait.min(self.config.window);
+        if !may_wait || deadline <= Instant::now() {
             return None;
         }
         let _slot = self.admission_waiters.try_acquire().ok()?;
-        let deadline = deadline.min(Instant::now() + wait);
         tokio::select! {
             biased;
             _ = self.cancel.token().cancelled() => None,
@@ -878,6 +890,20 @@ impl Service {
         Some(previous.expires_at)
     }
 
+    async fn acquire_source(
+        &self,
+        is_tg: bool,
+    ) -> Result<(OwnedSemaphorePermit, Option<OwnedSemaphorePermit>)> {
+        // All TG batches target t.me. Queue here before taking a permit
+        // shared with plugins talking to other hosts.
+        let tg = if is_tg {
+            Some(self.tg_slots.clone().acquire_owned().await?)
+        } else {
+            None
+        };
+        Ok((self.logical.clone().acquire_owned().await?, tg))
+    }
+
     async fn run(
         &self,
         batch: Batch,
@@ -890,7 +916,7 @@ impl Service {
         let mut tasks = JoinSet::new();
         let mut running = HashMap::new();
         let mut outcomes = HashMap::<Arc<str>, Outcome>::new();
-        let mut permit = Box::pin(self.logical.clone().acquire_owned());
+        let mut permit = Box::pin(self.acquire_source(batch.is_tg));
         // Track a range per publication. Failed pages must be excluded before
         // deduplication so a richer, unverified row cannot displace a valid one.
         let mut publications = Vec::new();
@@ -944,7 +970,7 @@ impl Service {
                 // Keep one FIFO waiter per batch. Retain its queue position when
                 // a publication arrives while another owner holds the permit.
                 Ok(grant) = &mut permit, if waiting.len() > 0 && tasks.len() < batch.concurrency => {
-                    permit.set(self.logical.clone().acquire_owned());
+                    permit.set(self.acquire_source(batch.is_tg));
                     let Some(source) = waiting.next().cloned() else { continue };
                     let mut context = ctx.clone();
                     let name: Arc<str> = source.name().into();

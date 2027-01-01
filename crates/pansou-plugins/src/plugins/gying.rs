@@ -970,11 +970,10 @@ impl Pending {
 impl Protocol for Pending {
     const SPEC: Spec = Spec {
         name: "gying",
-        default_salt: "pansou_gying_secret_2025",
+        salt: "pansou_gying_secret_2025",
         display: "username",
         days: 121,
         invalid_credentials: "请填写观影站点的 Cookie",
-        from_env: || Credentials::from_env("GYING_COOKIE", None, None),
         build: |credentials, scope| Ok(Arc::new(Gying::new(credentials.cookie.trim(), scope)?)),
     };
     type Action = Action;

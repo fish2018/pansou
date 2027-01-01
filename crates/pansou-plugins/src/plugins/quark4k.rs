@@ -7,8 +7,32 @@ use std::collections::{HashMap, HashSet};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
-const BASE: &str = "https://quark4k.com/";
-const PAGE_SIZE: usize = 50;
+pub(super) const QUARK4K: Forum = Forum {
+    id: "quark4k",
+    base: "https://quark4k.com/",
+    only_quark: true,
+    page_size: 50,
+};
+pub(super) const DYYJ: Forum = Forum {
+    id: "dyyj",
+    base: "https://bbs.dyyjmax.org/",
+    only_quark: false,
+    page_size: 20,
+};
+pub(super) const QUARKSOO: Forum = Forum {
+    id: "quarksoo",
+    base: "https://quarkzy.com/",
+    only_quark: true,
+    page_size: 50,
+};
+
+#[derive(Clone, Copy)]
+pub(super) struct Forum {
+    pub id: &'static str,
+    base: &'static str,
+    only_quark: bool,
+    page_size: usize,
+}
 
 #[derive(Deserialize)]
 struct Page<'a> {
@@ -79,6 +103,7 @@ struct PostAttributes {
 }
 
 fn parse_page(
+    source: Forum,
     bytes: &[u8],
     keyword: &str,
     mut budget: Option<&mut pansou_core::MediaTagBudget>,
@@ -133,7 +158,9 @@ fn parse_page(
                     }
                 }
             }
-            links.retain(|link| link.kind == "quark");
+            if source.only_quark {
+                links.retain(|link| link.kind == "quark");
+            }
             if links.is_empty() {
                 continue;
             }
@@ -149,7 +176,7 @@ fn parse_page(
                     link.datetime.clone_from(&datetime);
                 }
                 records.push(Record {
-                    unique_id: format!("quark4k-{}", discussion.id),
+                    unique_id: format!("{}-{}", source.id, discussion.id),
                     title,
                     content: html::clean(&content),
                     datetime,
@@ -164,12 +191,10 @@ fn parse_page(
     Ok((records, more))
 }
 
-pub struct Quark4k;
-
 #[async_trait]
-impl AsyncPlugin for Quark4k {
+impl AsyncPlugin for Forum {
     fn name(&self) -> &str {
-        "quark4k"
+        self.id
     }
 
     fn cache_version(&self) -> &str {
@@ -186,15 +211,19 @@ impl AsyncPlugin for Quark4k {
 
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
         let mut seen = HashSet::new();
-        for offset in [0, PAGE_SIZE] {
-            let mut url = Url::parse(BASE)?.join("api/discussions")?;
+        let page_size = self.page_size;
+        for offset in [0, page_size] {
+            let mut url = Url::parse(self.base)?.join("api/discussions")?;
             url.query_pairs_mut()
-                .append_pair("include", "firstPost,mostRelevantPost")
                 .append_pair("filter[q]", keyword)
-                .append_pair("page[limit]", &PAGE_SIZE.to_string())
-                .append_pair("page[offset]", &offset.to_string());
+                .append_pair("include", "firstPost,mostRelevantPost")
+                .append_pair("page[limit]", &page_size.to_string());
+            if offset != 0 {
+                url.query_pairs_mut()
+                    .append_pair("page[offset]", &offset.to_string());
+            }
             let headers = JsonHeaders {
-                referer: BASE,
+                referer: self.base,
                 user_agent: "PanSou-Rust/1.0",
                 language: "zh-CN,zh;q=0.9",
                 send_origin: false,
@@ -210,7 +239,7 @@ impl AsyncPlugin for Quark4k {
                 return Err(PluginError::Invalid);
             }
             let (mut records, more) =
-                parse_page(&body.bytes, keyword, ctx.tag_budget().as_deref_mut())?;
+                parse_page(*self, &body.bytes, keyword, ctx.tag_budget().as_deref_mut())?;
             drop(body);
             records.retain(|record| seen.insert(record.unique_id.clone()));
             if !records.is_empty() {
@@ -244,7 +273,7 @@ fn first_post_fallback_keeps_shares_and_handles_both_pagination_shapes() -> anyh
         "links": []
     });
     let started = OffsetDateTime::now_utc();
-    let (rows, more) = parse_page(payload.to_string().as_bytes(), "仙逆", None)?;
+    let (rows, more) = parse_page(QUARK4K, payload.to_string().as_bytes(), "仙逆", None)?;
     assert!(!more);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].unique_id, "quark4k-1");
@@ -257,10 +286,27 @@ fn first_post_fallback_keeps_shares_and_handles_both_pagination_shapes() -> anyh
     assert!((started..=OffsetDateTime::now_utc()).contains(&fetched));
     assert_eq!(rows[1].links[0].datetime, rows[1].datetime);
     let (_, more) = parse_page(
+        QUARK4K,
         br#"{"data":[],"links":{"next":"https://example.org"}}"#,
         "x",
         None,
     )?;
     assert!(more);
+    Ok(())
+}
+
+#[test]
+fn forum_drives_and_ids_are_source_specific() -> anyhow::Result<()> {
+    let json = serde_json::json!({
+        "data":[{"id":"7","attributes":{"title":"demo"},"relationships":{"firstPost":{"data":{"id":"8"}}}}],
+        "included":[{"type":"posts","id":"8","attributes":{"contentHtml":
+             "<p>https://pan.baidu.com/s/demo 提取码：a123 https://pan.quark.cn/s/example</p>"}}]
+    });
+    for (source, expected) in [(DYYJ, 2), (QUARKSOO, 1), (QUARK4K, 1)] {
+        let (rows, _) = parse_page(source, json.to_string().as_bytes(), "demo", None)?;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].unique_id, format!("{}-7", source.id));
+        assert_eq!(rows[0].links.len(), expected);
+    }
     Ok(())
 }

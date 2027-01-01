@@ -4,7 +4,7 @@
 
 ## 接口一览
 
-以下示例使用纯后端 API 版的默认地址 `http://localhost:8888`。使用前后端集成版时，将示例中的 `http://localhost:8888` 换成 `http://localhost`。第一次接入可以先调用[健康检查](#健康检查)，查看认证状态、可用的频道及插件。
+以下示例使用纯后端 API 版的默认地址 `http://localhost:8888`。使用集成版时，将它换成 Web 的访问地址。复制集成版 `env.example` 后，本机示例地址为 `http://127.0.0.1:8080`。自定义端口或启用 HTTPS 时，使用实际的协议、主机和端口。第一次接入可以先调用[健康检查](#健康检查)，查看认证状态、可用的频道及插件。
 
 路径相对服务根地址。POST 使用 `Content-Type: application/json`。下表「用户」表示开启认证时要求 `Authorization: Bearer <token>`。默认请求体上限 1 MiB，管理接口另有限制。跨域预检 OPTIONS 返回 204，支持 GET、POST、Authorization。示例数据为占位值。
 
@@ -257,6 +257,7 @@ curl -G http://localhost:8888/api/search \
 - `merged_by_type` 按盘型映射到链接数组。链接必有字符串 url、password、note、source。来源为 `tg:频道`、`plugin:插件` 或 `unknown`。可选日期字符串 datetime、字符串数组 images 和 tags、对象 validity 和磁力 activity。
 - `results[]` 有字符串 message_id、unique_id、channel、title、content，可选 datetime、images 和来源原始 tags。`links[]` 必有字符串 type、url、password，可选 datetime、work_title、tags 和 validity。一帖多作品优先展示链接自己的 work_title。
 - `sources` 按 tg、plugin 或独立来源映射进度。generation 为批次号，revision 为修订号，pending 为待完成数。state 常见值有 running、cached、succeeded、partial、timed_out、failed、overloaded、unreachable。snapshot_revision 和 pending_sources 分别是 revision 和 pending 之和。
+- 带缺失项的快照从缓存读出后仍显示 `partial`。当所有分支都读到缓存且查询符合预编码条件时，服务可直接复用这份 JSON。客户端根据 `pending_sources` 判断是否还有待完成任务。[预编码条件](系统开发设计文档.md#45-预编码-json-为什么有时不命中)
 - 可并发发起 tg 和 all，先展示快照，避免迟到的 tg 覆盖完整结果。仍有任务时可间隔约 2 秒按原参数追更，限制次数，切换关键词时取消旧请求。按快照替换结果，避免重复累加。
 
 ### 盘型与媒体标签
@@ -404,11 +405,34 @@ curl http://localhost:8888/api/health
     "duoduo",
     "kkv"
   ],
-  "plugin_count": 2
+  "plugin_count": 2,
+  "resources": {
+    "budget": {
+      "target_bytes": 1073741824,
+      "cgroup_bytes": 2147483648,
+      "max_batches": 27
+    },
+    "tokio_worker_threads": 4,
+    "http": {
+      "max_connections": 16384,
+      "listen_backlog": 8192,
+      "read_timeout_seconds": 30,
+      "write_timeout_seconds": 60,
+      "idle_timeout_seconds": 60
+    },
+    "source_concurrency": 13,
+    "outbound_limit": 128,
+    "outbound_per_host": 12,
+    "admission_wait_ms": 100,
+    "admission_max_waiters": 64,
+    "active_batches": 0,
+    "admission_waiters": 0,
+    "outbound_active": 0
+  }
 }
 ```
 
-`GET /api/health` 返回 HTTP 200。前端按以下字段渲染配置和能力入口。
+`GET /api/health` 返回 HTTP 200。示例中容器可用 4 核，内存上限 2 GiB，应用预算 1024 MiB，可同时持有 27 个搜索批次。示例仅配置 1 个频道、2 个插件，自动计算的来源并发上限为 13。镜像默认配置 111 个频道、50 个插件，自动上限为 171。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
@@ -419,7 +443,27 @@ curl http://localhost:8888/api/health
 | magnet_activity_version / magnet_activity_mode | number / string，可选 | 支持时为 1 和 public。缺失时跳过磁力检测 |
 | tg / resources / liveness | object | TG 可达性、资源及缓存指标、存活信息。按可扩展诊断对象处理 |
 
-诊断字段可按需展开。tg 有 reachable、reason、fail_streak、required_failures 和可空的 checked_seconds_ago。resources 中的 budget、cache、check_disk 描述容量和分片状态，view_cache_hits 表示编码缓存命中数，outbound_active 和 active_batches 表示在途请求和批次。liveness 以 plugin_total、channel_total 和 plugin_status、channel_status 汇总，异常列表 failing_plugins、zero_yield_plugins、degraded_plugins、failing_channels、zero_yield_channels 可能省略。
+`tg` 有 reachable、reason、fail_streak、required_failures 和可空的 checked_seconds_ago。`liveness` 以 plugin_total、channel_total 和 plugin_status、channel_status 汇总，异常列表 failing_plugins、zero_yield_plugins、degraded_plugins、failing_channels、zero_yield_channels 可能省略。
+
+### 资源诊断
+
+| `resources` 下的字段 | 如何解读 |
+|---|---|
+| `budget.target_bytes` / `budget.cgroup_bytes` | 服务预算目标和可见的容器内存上限，单位为字节。未读到有效上限时后者为 null |
+| `tokio_worker_threads` | Tokio 运行时实际工作线程数。自动选择时取可用 CPU 并行度，最多 16 个 |
+| `http.max_connections` / `http.listen_backlog` | Rust 服务已接入连接数上限和申请的监听队列长度。Linux 实际队列长度还受 `net.core.somaxconn` 限制 |
+| `http.read_timeout_seconds` / `http.write_timeout_seconds` / `http.idle_timeout_seconds` | Rust 服务生效的读、写和空闲连接超时，单位为秒 |
+| `active_batches` / `budget.max_batches` | 当前占用的批次名额和上限。同键查询可共享一个批次，冷搜可能同时占用 TG、插件和独立账号批次 |
+| `admission_waiters` / `admission_max_waiters` / `admission_wait_ms` | 当前等待批次准入的数量、等待名额上限（默认 64）和等待时长上限（默认 100 毫秒）。0 毫秒表示额度耗尽时立即拒绝 |
+| `source_concurrency` / `plugin_adaptive` | 全实例的来源任务并发上限，以及插件自适应并发的开关、限制和调整记录 |
+| `outbound_limit` / `outbound_per_host` | 全局和单主机的出站并发上限。所有 TG 批次共享与单主机上限等量的频道派发名额 |
+| `outbound_active` / `outbound_attempts` | 当前占用的出站许可数和进程启动以来的累计出站尝试次数，含搜索、探测和验链 |
+| `response_reserved_bytes` / `parser_reserved_bytes` | 当前预留的响应与解析字节数，分别与 `budget.response_bytes`、`budget.parser_bytes` 对照 |
+| `cache` / `check_disk` | 搜索和验链的持久化状态。看 `shard_count`、`queue_bytes` 和累计 `dropped_writes`。验链磁盘缓存关闭或不可用时 `check_disk` 为 null |
+| `view_cache_weight` / `view_cache_hits` | 已编码响应的缓存权重与累计命中次数 |
+| `check_cache_weight` / `proxy_clients` | 验链缓存权重和当前缓存的代理客户端数，客户端上限见 `budget.proxy_clients` |
+
+部分来源过载时，响应中对应的 `state` 为 `overloaded`。全部活跃分支过载时，搜索返回 HTTP 503，日志记录 `search capacity exhausted`。连续采样 `active_batches`、`admission_waiters` 和 `outbound_active`，分别与批次、等待和出站上限对照。若连接在收到 HTTP 响应前超时，检查代理与后端监听队列、进程文件描述符余量。累计计数在服务重启后重新开始。[资源预算与容量规划](系统开发设计文档.md#10-部署参数与容量规划)
 
 ## 账号管理
 

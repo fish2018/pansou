@@ -25,12 +25,26 @@ use url::Url;
 
 pub struct Yunso;
 const BASE: &str = "https://www.yunso.net/";
-const PAGE_SIZE: usize = 20;
+// The public search form now requests the whole guest window in a single page.
+const PAGE_SIZE: usize = 30;
 
 #[derive(Deserialize)]
 struct Response {
     code: f64,
     data: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Runtime {
+    page: usize,
+    query_total: usize,
+    config_limit: usize,
+}
+
+struct Page {
+    rows: Vec<(u8, Record)>,
+    last_page: usize,
 }
 
 fn share(raw: &str) -> Option<(String, Url)> {
@@ -85,7 +99,7 @@ fn card(node: &Selection<'_>, index: usize) -> Option<(u8, Record)> {
             .unwrap_or_else(|e| panic!("{e}"))
     });
     static ICON: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"/assets/xyso/([0-9]+)\.png").unwrap_or_else(|e| panic!("{e}"))
+        Regex::new(r"/assets/xyso/([0-9]+)\.(?:png|webp)").unwrap_or_else(|e| panic!("{e}"))
     });
     let anchor = node.select_single("a[onclick*='open_sid']");
     let title = clean_entities(&anchor.text());
@@ -161,7 +175,7 @@ async fn page(
     base: &Url,
     term: &str,
     page: usize,
-) -> Result<Vec<(u8, Record)>, PluginError> {
+) -> Result<Page, PluginError> {
     let mut url = base.join("/api/Core/search2")?;
     url.set_query(Some(&format!(
         "limit={PAGE_SIZE}&mode=90002&page={page}&requestID=&scope_content=0&screen_filetype=&stype=&uk=&wd={term}"
@@ -186,9 +200,29 @@ async fn page(
         return Err(PluginError::Invalid);
     }
     if body.data.trim().is_empty() {
-        return Ok(Vec::new());
+        return Ok(Page {
+            rows: Vec::new(),
+            last_page: 3,
+        });
     }
     let doc = document(body.data.as_bytes(), UTF_8)?;
+    let mut last_page = 3;
+    for script in doc.select("script").iter() {
+        let source = script.text();
+        let Some(raw) = source.trim().strip_prefix("window.xysoSearchRuntime") else {
+            continue;
+        };
+        let json = raw
+            .trim_start()
+            .strip_prefix('=')
+            .ok_or(PluginError::Invalid)?;
+        let runtime: Runtime = serde_json::from_str(json.trim().trim_end_matches(';'))?;
+        if runtime.page != page || runtime.config_limit != PAGE_SIZE {
+            return Err(PluginError::Invalid);
+        }
+        last_page = runtime.query_total.div_ceil(PAGE_SIZE).clamp(1, 3);
+        break;
+    }
     let cards = doc.select("div.layui-card[data-qid]");
     if cards.length() > PAGE_SIZE {
         return Err(PluginError::Budget);
@@ -201,7 +235,7 @@ async fn page(
     if rows.is_empty() {
         return Err(PluginError::Invalid);
     }
-    Ok(rows)
+    Ok(Page { rows, last_page })
 }
 
 async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), PluginError> {
@@ -214,16 +248,27 @@ async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), Plugi
     if Instant::now() >= page_deadline {
         return Err(PluginError::Timeout);
     }
-    // Fetch all three concurrently, then use page order for equally complete duplicates.
-    let mut pages = stream::iter(1..=3)
+    // Read the current site's pagination before scheduling any other requests.
+    // Legacy pages have no runtime metadata. Reserve part of the deadline for
+    // those independent pages if the first one stalls.
+    let now = Instant::now();
+    let first_deadline = now + page_deadline.saturating_duration_since(now) * 3 / 4;
+    let first = timeout_at(first_deadline, page(ctx, base, &term, 1)).await;
+    let last_page = match &first {
+        Ok(Ok(p)) => p.last_page,
+        Ok(Err(_)) => 1,
+        Err(_) => 3,
+    };
+    let later = stream::iter(2..=last_page)
         .map(|n| timeout_at(page_deadline, page(ctx, base, &term, n)))
-        .buffered(3);
+        .buffered(2);
+    let mut pages = stream::iter([first]).chain(later);
     let mut best = BTreeMap::<String, (u8, Record)>::new();
     let mut remaining = ctx.remaining_bytes.load(Ordering::Relaxed);
     let mut failure = None;
     while let Some(items) = pages.next().await {
         let items = match items.unwrap_or(Err(PluginError::Timeout)) {
-            Ok(items) => items,
+            Ok(items) => items.rows,
             Err(PluginError::Budget) => return Err(PluginError::Budget),
             Err(err) => {
                 if !matches!(failure, Some(PluginError::RateLimited)) {
@@ -265,6 +310,9 @@ async fn run(ctx: &SearchContext, keyword: &str, base: &Url) -> Result<(), Plugi
 impl AsyncPlugin for Yunso {
     fn name(&self) -> &str {
         "yunso"
+    }
+    fn cache_version(&self) -> &str {
+        "2"
     }
     fn independent_details(&self) -> bool {
         true
@@ -308,6 +356,42 @@ mod tests {
         }
         assert!(share("javascript:alert(1)").is_none());
         assert!(share("https://abc@pan.quark.cn/s/u").is_none());
+    }
+
+    #[tokio::test]
+    async fn runtime_limits_search_to_guest_window() -> Result<(), Box<dyn std::error::Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let base = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let app = Router::new().route(
+            "/api/Core/search2",
+            post(move |uri: Uri| async move {
+                let call = count.fetch_add(1, Ordering::Relaxed);
+                assert!(uri.query().is_some_and(|q| q.starts_with("limit=30&mode=90002&page=1&")));
+                let runtime = r#"<script>window.xysoSearchRuntime={"page":1,"queryTotal":30,"configLimit":30};</script>"#;
+                let cards = match call {
+                    0 => r#"<div class="layui-card" data-qid="1"><a onclick="open_sid(this)" url="https://example.org/s/abcd">电影</a><img src="/assets/xyso/20500.webp"></div>"#,
+                    1 => r#"<div class="search-summary"></div>"#,
+                    _ => r#"<div class="empty-desc">请求失败</div>"#,
+                };
+                Json(json!({"code":0,"data":format!("{cards}{runtime}")}))
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let (ctx, mut messages) = crate::common::test_context("yunso")?;
+        run(&ctx, "电影", &base).await?;
+        assert_eq!(messages.try_recv()?.1[0].links[0].kind, "quark");
+        for _ in 0..2 {
+            assert!(matches!(
+                run(&ctx, "电影", &base).await,
+                Err(PluginError::Invalid)
+            ));
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 3);
+        assert!(messages.try_recv().is_err());
+        server.abort();
+        Ok(())
     }
 
     #[tokio::test]
@@ -364,7 +448,7 @@ mod tests {
                 let query = uri.query().unwrap_or_default();
                 let page = (1..=3).find(|n| {
                     query == format!(
-                        "limit=20&mode=90002&page={n}&requestID=&scope_content=0&screen_filetype=&stype=&uk=&wd={term}"
+                        "limit=30&mode=90002&page={n}&requestID=&scope_content=0&screen_filetype=&stype=&uk=&wd={term}"
                     )
                 }).unwrap_or_default();
                 assert_ne!(page, 0);
@@ -398,7 +482,7 @@ mod tests {
             Err(PluginError::Invalid)
         ));
         assert!(messages.try_recv().is_err());
-        assert_eq!(calls.load(Ordering::Relaxed), 12);
+        assert_eq!(calls.load(Ordering::Relaxed), 10);
         assert_eq!(ctx.http.limits().reserved_bytes(), (0, 0));
         server.abort();
         Ok(())

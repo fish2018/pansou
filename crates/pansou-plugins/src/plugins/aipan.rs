@@ -1,9 +1,11 @@
-use crate::common::{AsyncPlugin, PluginError, SearchContext};
+use crate::common::{
+    AsyncPlugin, PluginError, SearchContext, bounded_list, html::clean, matches_keywords,
+};
 use async_trait::async_trait;
 use futures_util::{StreamExt, stream};
 use pansou_core::{Record, parse_link};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
@@ -38,13 +40,18 @@ struct Detail {
     poster_url: String,
     synopsis: String,
     region: String,
+    #[serde(deserialize_with = "bounded_list")]
     genres: Vec<String>,
+    #[serde(deserialize_with = "bounded_list")]
     directors: Vec<String>,
+    #[serde(deserialize_with = "bounded_list")]
     actors: Vec<String>,
     language: String,
     release_label: String,
     imdb_rating: Option<f64>,
+    #[serde(deserialize_with = "bounded_list")]
     pan_links: Vec<Resource>,
+    #[serde(deserialize_with = "bounded_list")]
     resources: Vec<Resource>,
 }
 #[derive(Deserialize)]
@@ -56,9 +63,6 @@ struct Resource {
     size: String,
 }
 
-fn clean(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 impl Detail {
     fn content(&self) -> String {
         let mut parts = Vec::new();
@@ -110,7 +114,7 @@ impl Detail {
         movie: Movie,
         mut budget: Option<&mut pansou_core::MediaTagBudget>,
     ) -> Result<Option<Record>, PluginError> {
-        let title = clean(if self.title.is_empty() {
+        let title = clean(if self.title.trim().is_empty() {
             &movie.title
         } else {
             &self.title
@@ -202,16 +206,28 @@ impl AsyncPlugin for Aipan {
     fn priority(&self) -> u8 {
         2
     }
+    fn cache_version(&self) -> &str {
+        "2"
+    }
+    fn skip_service_filter(&self) -> bool {
+        true
+    }
     fn independent_details(&self) -> bool {
         true
     }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
+        let keyword = keyword.trim();
+        if keyword.is_empty() {
+            return Ok(());
+        }
         let mut url = Url::parse(&format!("{}/api/movies/search", self.base))?;
         url.query_pairs_mut().append_pair("q", keyword);
         let list: List = {
+            let referer = format!("{}/", self.base);
             let body = ctx
-                .http
-                .get(url, Some(&format!("{}/", self.base)), 8 << 20)
+                .get_with_retry(Duration::from_secs(4), || {
+                    ctx.http.get(url.clone(), Some(&referer), 8 << 20)
+                })
                 .await?;
             serde_json::from_slice(&body.bytes)?
         };
@@ -219,8 +235,14 @@ impl AsyncPlugin for Aipan {
         let movies = list
             .movies
             .into_iter()
-            .filter(|m| {
-                !m.id.trim().is_empty() && !m.title.trim().is_empty() && ids.insert(m.id.clone())
+            .map(|mut movie| {
+                movie.id = movie.id.trim().to_owned();
+                movie
+            })
+            .filter(|movie| {
+                !movie.id.is_empty()
+                    && !movie.title.trim().is_empty()
+                    && ids.insert(movie.id.clone())
             })
             .take(12);
         let mut details = stream::iter(movies)
@@ -230,16 +252,109 @@ impl AsyncPlugin for Aipan {
         let mut error = None;
         while let Some(result) = details.next().await {
             match result {
-                Ok(Some(row)) if row.title.to_lowercase().contains(&keyword) => {
-                    ctx.publish(vec![row]).await?
-                }
+                Ok(Some(row)) if matches_keywords(&row, &keyword) => ctx.publish(vec![row]).await?,
+                Err(e) if e.stops_details(true) => return Err(e),
                 Err(e) => error = Some(e),
                 _ => (),
             }
         }
-        if let Some(e) = error {
-            return Err(e);
-        }
+        error.map_or(Ok(()), Err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        Json, Router,
+        http::{StatusCode, Uri},
+        routing::get,
+    };
+    use serde_json::json;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn retry_list_then_match_alias_and_year_once() -> anyhow::Result<()> {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let app = Router::new()
+            .route(
+                "/api/movies/search",
+                get(move |uri: Uri| {
+                    assert_eq!(uri.query(), Some("q=immortal+2025"));
+                    let attempt = calls.fetch_add(1, Ordering::Relaxed);
+                    async move {
+                        if attempt == 0 {
+                            return (StatusCode::BAD_GATEWAY, Json(json!({})));
+                        }
+                        let list = json!({"movies":[
+                            {"id":" 1 ","title":"凡人修仙传"},
+                            {"id":"1","title":"凡人修仙传"},
+                            {"id":"2","title":"其他"}
+                        ]});
+                        (StatusCode::OK, Json(list))
+                    }
+                }),
+            )
+            .route(
+                "/api/movies/detail/1",
+                get(|| async {
+                    Json(json!({
+                        "aka":"The Immortal Ascension", "year":2025, "actors":null,
+                        "panLinks":null, "resources":[{"url":"https://pan.quark.cn/s/example"}]
+                    }))
+                }),
+            )
+            .route(
+                "/api/movies/detail/2",
+                get(|| async {
+                    Json(json!({
+                        "year":2025, "panLinks":[{"url":"https://pan.quark.cn/s/other"}]
+                    }))
+                }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let plugin = Aipan {
+            base: format!("http://{}", listener.local_addr()?),
+        };
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let (ctx, mut messages) = crate::common::test_context(plugin.name())?;
+        plugin.search(&ctx, " immortal 2025 ").await?;
+        assert!(plugin.skip_service_filter());
+        let rows = messages.try_recv()?.1;
+        assert_eq!(rows[0].unique_id, "aipan-1");
+        assert_eq!(rows[0].title, "凡人修仙传");
+        assert_eq!(rows[0].links.len(), 1);
+        assert!(messages.try_recv().is_err());
+        assert_eq!(ctx.http.limits().started_attempts(), 4);
+        assert_eq!(ctx.http.limits().reserved_bytes(), (0, 0));
+        server.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rate_limited_search_is_not_retried() -> anyhow::Result<()> {
+        let app = Router::new().route(
+            "/api/movies/search",
+            get(|| async { StatusCode::TOO_MANY_REQUESTS }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let plugin = Aipan {
+            base: format!("http://{}", listener.local_addr()?),
+        };
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let (ctx, mut messages) = crate::common::test_context(plugin.name())?;
+        plugin.search(&ctx, "  ").await?;
+        assert!(matches!(
+            plugin.search(&ctx, "demo").await,
+            Err(PluginError::RateLimited)
+        ));
+        assert!(messages.try_recv().is_err());
+        assert_eq!(ctx.http.limits().started_attempts(), 1);
+        server.abort();
         Ok(())
     }
 }

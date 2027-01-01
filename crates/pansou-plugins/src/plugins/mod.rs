@@ -1,6 +1,9 @@
 mod aipan;
 mod btbtlb;
+mod buerchen;
 mod clxiong;
+mod cyg;
+mod detail_search;
 mod duoduo;
 mod dygang;
 mod dyyjpro;
@@ -13,6 +16,7 @@ mod ikantv;
 mod imjiaozi;
 mod jutoushe;
 mod kkv;
+mod labi;
 mod leso;
 mod lou1;
 mod meitizy;
@@ -20,24 +24,33 @@ mod melost;
 mod miosou;
 mod muou;
 mod nyaa;
-mod ouge;
+pub(crate) mod ouge;
 mod qqpd;
 mod quark4k;
 mod quarkres;
 mod quarktv;
+mod share_search;
 mod susu;
 mod telegram;
 mod thepiratebay;
+#[cfg(test)]
+mod ting77;
 mod u3c3;
-mod wanou;
+pub(crate) mod wanou;
 mod weibo;
 mod woniu;
 mod xb6v;
+mod xiaoban;
+#[cfg(test)]
+mod xiaokupan;
 mod xiaoyu;
 mod xkykmovie;
+mod xuexizhinan;
 #[path = "5266ys.rs"]
 mod ys5266;
 mod yunso;
+#[cfg(test)]
+mod zlxapp;
 
 pub use aipan::Aipan;
 pub use btbtlb::Btbtlb;
@@ -67,7 +80,7 @@ pub use yunso::Yunso;
 
 use crate::common::{
     AsyncPlugin, HtmlPlugin, PluginError, SearchContext, html::HtmlSource,
-    mirror_catalog::MirrorCatalog, movie_feed::MovieFeed,
+    mirror_catalog::MirrorCatalog,
 };
 use async_trait::async_trait;
 use pansou_core::Config;
@@ -78,6 +91,8 @@ use std::sync::Arc;
 pub enum Vod {
     Huban,
     Muou,
+    Labi,
+    Xiaoban,
 }
 
 impl Vod {
@@ -85,12 +100,18 @@ impl Vod {
         match self {
             Self::Huban => &huban::SOURCE,
             Self::Muou => &muou::SOURCE,
+            Self::Labi => &labi::SOURCE,
+            Self::Xiaoban => &xiaoban::SOURCE,
         }
     }
 }
 
 #[async_trait]
 impl AsyncPlugin for Vod {
+    fn cache_version(&self) -> &str {
+        "2"
+    }
+
     fn name(&self) -> &str {
         self.site().name
     }
@@ -114,27 +135,31 @@ pub enum Woog {
     Wanou,
 }
 
-impl Woog {
-    pub(crate) fn site(self) -> &'static MovieFeed {
-        match self {
-            Self::Ouge => &ouge::SOURCE,
-            Self::Wanou => &wanou::SOURCE,
-        }
-    }
-}
-
 #[async_trait]
 impl AsyncPlugin for Woog {
     fn name(&self) -> &str {
-        self.site().name
+        match self {
+            Self::Ouge => ouge::SOURCE.name,
+            Self::Wanou => wanou::SOURCE.name,
+        }
     }
-
     fn priority(&self) -> u8 {
-        self.site().priority
+        match self {
+            Self::Ouge => 2,
+            Self::Wanou => 1,
+        }
     }
-
+    fn independent_details(&self) -> bool {
+        true
+    }
+    fn cache_version(&self) -> &str {
+        "3"
+    }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
-        self.site().search(ctx, keyword).await
+        match self {
+            Self::Ouge => ouge::SOURCE.search(ctx, keyword).await,
+            Self::Wanou => wanou::SOURCE.search(ctx, keyword).await,
+        }
     }
 }
 
@@ -230,11 +255,20 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
     if enabled("btbtlb") {
         plugins.push(Arc::new(Btbtlb));
     }
+    if enabled("buerchen") {
+        plugins.push(Arc::new(buerchen::Buerchen));
+    }
+    if enabled("cyg") {
+        plugins.push(Arc::new(cyg::Cyg::default()));
+    }
     if enabled("lou1") {
         plugins.push(Arc::new(Lou1));
     }
     // Split the original detail allowance among enabled catalogs.
-    let catalogs = usize::from(enabled("hjzhencai")) + usize::from(enabled("erxiaopan"));
+    let catalogs = ["hjzhencai", "erxiaopan", "xuexizhinan"]
+        .into_iter()
+        .filter(|id| enabled(id))
+        .count();
     let detail_budget = (config.budget.l1_bytes / 8).min(1 << 20);
     if let Some(bytes) = detail_budget.checked_div(catalogs) {
         config.budget.detail_cache_bytes = bytes * catalogs;
@@ -245,6 +279,9 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
         if enabled("erxiaopan") {
             plugins.push(Arc::new(Erxiaopan::new(bytes)));
         }
+        if enabled("xuexizhinan") {
+            plugins.push(Arc::new(xuexizhinan::Guide::new(bytes)));
+        }
     }
     if enabled("xiaoyu") {
         plugins.push(Arc::new(Xiaoyu));
@@ -254,9 +291,6 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
     }
     if enabled("ikantv") {
         plugins.push(Arc::new(IkanTv));
-    }
-    if enabled("miosou") {
-        plugins.push(Arc::new(Miosou));
     }
     if enabled("melost") {
         plugins.push(Arc::new(Melost));
@@ -279,11 +313,33 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
     if enabled("meitizy") {
         plugins.push(Arc::new(Meitizy));
     }
-    if enabled("aipan") {
-        plugins.push(Arc::new(Aipan::default()));
+    for source in [quark4k::QUARK4K, quark4k::DYYJ, quark4k::QUARKSOO] {
+        if enabled(source.id) {
+            plugins.push(Arc::new(source));
+        }
     }
-    if enabled("quark4k") {
-        plugins.push(Arc::new(quark4k::Quark4k));
+    if enabled("yunsou") {
+        plugins.push(Arc::new(share_search::Yunsou));
+    }
+    for source in [
+        share_search::ShareSearch::Duanjuw,
+        share_search::ShareSearch::Feikuai,
+    ] {
+        if enabled(source.name()) {
+            plugins.push(Arc::new(source));
+        }
+    }
+    for source in [
+        detail_search::DetailSearch::Diduan,
+        detail_search::DetailSearch::Xiaozhang,
+        detail_search::DetailSearch::Hdmoli,
+        detail_search::DetailSearch::Sousou,
+        detail_search::DetailSearch::Clmao,
+        detail_search::DetailSearch::Zxzj,
+    ] {
+        if enabled(source.name()) {
+            plugins.push(Arc::new(source));
+        }
     }
     if enabled("quarkres") {
         plugins.push(Arc::new(QuarkRes));
@@ -297,7 +353,7 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
     if enabled("quarktv") {
         plugins.push(Arc::new(QuarkTv));
     }
-    for source in [Vod::Huban, Vod::Muou] {
+    for source in [Vod::Huban, Vod::Muou, Vod::Labi, Vod::Xiaoban] {
         if enabled(source.name()) {
             plugins.push(Arc::new(source));
         }
@@ -322,6 +378,7 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
 fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), url::ParseError> {
     let active = [
         "dyyjpro",
+        "cyg",
         "duoduo",
         "haitunsou",
         "ikantv",
@@ -330,16 +387,30 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         "lou1",
         "melost",
         "meitizy",
-        "miosou",
         "ouge",
         "quarktv",
         "wanou",
         "xiaoyu",
         "yunso",
         "quarkres",
+        "quark4k",
         "imjiaozi",
         "xkykmovie",
+        "xuexizhinan",
+        "duanjuw",
+        "diduan",
+        "xiaozhang",
+        "hdmoli",
+        "sousou",
+        "clmao",
+        "zxzj",
+        "yunsou",
+        "feikuai",
+        "dyyj",
+        "quarksoo",
         "huban",
+        "labi",
+        "xiaoban",
         "muou",
         "clxiong",
         "u3c3",
@@ -347,7 +418,7 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         "dygang",
         "leso",
         "btbtlb",
-        "aipan",
+        "buerchen",
         "hjzhencai",
         "erxiaopan",
         "nyaa",
@@ -355,10 +426,36 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         "susu",
         "xb6v",
     ];
+    let accounts: Vec<_> = ACCOUNT_PLUGINS.iter().map(|plugin| plugin.name).collect();
+    assert_eq!(accounts, ["gying", "qqpd", "weibo", "woniu"]);
+    let optional = ["imjiaozi", "xkykmovie"];
+    let mut defaults: Vec<_> = active
+        .into_iter()
+        .filter(|name| !optional.contains(name))
+        .chain(accounts)
+        .collect();
+    defaults.sort_unstable();
+    assert_eq!(defaults.join(","), pansou_core::DEFAULT_PLUGINS);
+
     let mut config = Config {
         plugins: active
             .into_iter()
-            .chain(["cyg", "hunhepan", "yulinshufa", "NYAA"])
+            .chain([
+                "hunhepan",
+                "yulinshufa",
+                "NYAA",
+                "pansearch",
+                "jsnoteclub",
+                "zhizhen",
+                "sopanya",
+                "panlian",
+                "aipan",
+                "libvio",
+                "miosou",
+                "ting77",
+                "xiaokupan",
+                "zlxapp",
+            ])
             .map(String::from)
             .collect(),
         plugins_enabled: true,
@@ -375,7 +472,7 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         for name in active {
             let plugin = plugins.iter().find(|p| p.name() == name);
             assert!(plugin.is_some(), "{name}");
-            if matches!(name, "huban" | "muou" | "leso" | "aipan" | "susu") {
+            if matches!(name, "huban" | "muou" | "leso" | "susu") {
                 assert!(plugin.is_some_and(|p| p.independent_details()));
             }
         }

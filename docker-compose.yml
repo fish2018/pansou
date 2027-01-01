@@ -1,27 +1,77 @@
 services:
   pansou:
-    image: ghcr.io/fish2018/pansou:latest
+    image: ${PANSOU_IMAGE:-ghcr.io/fish2018/pansou:latest}
     restart: unless-stopped
+    stop_grace_period: 90s
+    # 默认面向高并发部署。容器上限还要覆盖连接、分配器和文件缓存。
+    mem_limit: ${PANSOU_MEM_LIMIT:-2g}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    sysctls:
+      net.core.somaxconn: "${HTTP_LISTEN_BACKLOG:-8192}"
+      net.ipv4.tcp_max_syn_backlog: "${TCP_MAX_SYN_BACKLOG:-8192}"
+    logging:
+      driver: json-file
+      options:
+        mode: "non-blocking"
+        max-buffer-size: "4m"
+        max-size: "20m"
+        max-file: "3"
     ports:
-      - "8888:8888"
+      - "${PANSOU_PUBLISH:-8888}:8888"
     environment:
-      ENABLED_PLUGINS: ${ENABLED_PLUGINS:-dyyjpro,duoduo,haitunsou,ikantv,jutoushe,kkv,lou1,melost,meitizy,miosou,ouge,quarktv,wanou,xiaoyu,yunso,quarkres,huban,muou,clxiong,u3c3,5266ys,dygang,leso,btbtlb,aipan,hjzhencai,erxiaopan,imjiaozi,xkykmovie,thepiratebay}
-      CHANNELS: ${CHANNELS:-tgsearchers7,xkykMoviePan}
-      PANSOU_MEMORY_MIB: ${PANSOU_MEMORY_MIB:-256}
-      TOKIO_WORKER_THREADS: ${TOKIO_WORKER_THREADS:-2}
-      SEARCH_ADMISSION_WAIT_MS: ${SEARCH_ADMISSION_WAIT_MS:-0}
+      # 未设置时使用默认列表，ENABLED_PLUGINS= 显式关闭全部插件。
+      ENABLED_PLUGINS: ${ENABLED_PLUGINS-5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xuexizhinan,yunso,yunsou,zxzj}
+      CHANNELS: ${CHANNELS:-tgsearchers7,Aliyun_4K_Movies,yunpanx,yp123pan,yunpanxunlei,tianyifc,peccxinpd,gotopan,PanjClub,baicaoZY,MCPH02,MCPH03,bdwpzhpd,Q66Share,ucwpzy,shareAliyun,Quark_Movies,XiangxiuNBB,ucquark,xx123pan,yingshifenxiang123,zyfb123,Lsp115,taoxgzy,Channel_Shares_115,vip115hot,wp123zy,yunpan139,yunpan189,yunpanuc,yydf_hzl,leoziyuan,yoyokuakeduanju,TG654TG,QukanMovie,yeqingjie_GJG666,movielover8888_film3,Baidu_netdisk,D_wusun,FLMdongtianfudi,KaiPanshare,rjyxfx,PikPak_Share_Channel,newproductsourcing,QuarkFree,yunpanNB,kkdj001,xxzlzn,pxyunpanxunlei,jxwpzy,kuakedongman,xiangnikanj,solidsexydoll,guoman4K,zdqxm,kduanju,cilidianying,CBduanju,SharePanFilms,dzsgx,BooksRealm,douerpan,Netdisk_Movies,yunpanquark,ciliziyuanku,jzmm_123pan,wpan8,mqte5,regengguangya,regeng115,regeng123,yy80986098,pan_guangya,guangyapan_episode,guangya_hdhive,guangyapindao,quark_res,domgmingapk,dianying4k,tgbokee,ucshare,gokuapan,WFYSFX03,gimy100,gimy115iso,fcij5,xvth5,xuexiziliaobaibaoku,phzvip,jdbigdiscount,youxigs,zhoulanziyuan,seedhub_pro,jnjy_5,xxziliao,wpzyk,ruanjianfenxiang77,jpnd5,XunLeiPinDao,a123fxme,WPpindao,kuyupan,djya5,zh_vip,gdsharing,guangyaya2026,alyp_17362,baidyunpan,yunpans,rbzhwpzy,Panzi88com}
+      PROXY: ${PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+
+      MALLOC_ARENA_MAX: ${MALLOC_ARENA_MAX:-4}
+      PANSOU_MEMORY_MIB: ${PANSOU_MEMORY_MIB:-1024}
+      # 未指定时由 Rust 根据可用 CPU 数选择工作线程。
+      TOKIO_WORKER_THREADS:
+      HTTP_LISTEN_BACKLOG: ${HTTP_LISTEN_BACKLOG:-8192}
+      HTTP_MAX_CONNS: ${HTTP_MAX_CONNS:-16384}
+      # 读写超时留空时由后端按首响窗口、插件期限计算。
+      HTTP_READ_TIMEOUT: ${HTTP_READ_TIMEOUT:-}
+      HTTP_WRITE_TIMEOUT: ${HTTP_WRITE_TIMEOUT:-}
+      HTTP_IDLE_TIMEOUT: ${HTTP_IDLE_TIMEOUT:-60}
+      HTTP_MAX_IDLE_PER_HOST: ${HTTP_MAX_IDLE_PER_HOST:-${UPSTREAM_MAX_IDLE_CONNS_PER_HOST:-12}}
+      UPSTREAM_IDLE_CONN_TIMEOUT_SECONDS: ${UPSTREAM_IDLE_CONN_TIMEOUT_SECONDS:-60}
+      HTTP_POOL_MIB: ${HTTP_POOL_MIB:-16}
+      HTTP_INFLIGHT_MIB: ${HTTP_INFLIGHT_MIB:-128}
+      HTTP_PARSER_MIB: ${HTTP_PARSER_MIB:-64}
+      ENABLE_COMPRESSION: ${ENABLE_COMPRESSION:-true}
+      MIN_SIZE_TO_COMPRESS: ${MIN_SIZE_TO_COMPRESS:-1024}
+
+      # 留空时按来源数量计算，自动并发最多 256，显式设置最多 512。
+      CONCURRENCY: ${CONCURRENCY:-}
+      OUTBOUND_MAX_CONCURRENCY: ${OUTBOUND_MAX_CONCURRENCY:-128}
+      SEARCH_ADMISSION_MAX_WAITERS: ${SEARCH_ADMISSION_MAX_WAITERS:-64}
+      SEARCH_ADMISSION_WAIT_MS: ${SEARCH_ADMISSION_WAIT_MS:-100}
+      ASYNC_RESPONSE_TIMEOUT: ${ASYNC_RESPONSE_TIMEOUT:-4}
+      PLUGIN_TIMEOUT: ${PLUGIN_TIMEOUT:-10}
+      TG_CHANNEL_REQUEST_TIMEOUT_SECONDS: ${TG_CHANNEL_REQUEST_TIMEOUT_SECONDS:-10}
       ASYNC_PLUGIN_ENABLED: ${ASYNC_PLUGIN_ENABLED:-true}
+      TG_BACKFILL_ENABLED: ${TG_BACKFILL_ENABLED:-true}
+      PLUGIN_BACKFILL_ENABLED: ${PLUGIN_BACKFILL_ENABLED:-true}
+
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      CACHE_TTL: ${CACHE_TTL:-60}
+      CACHE_MAX_SIZE: ${CACHE_MAX_SIZE:-512}
+      CACHE_SHARDS: ${CACHE_SHARDS:-4}
+      CACHE_L1_MIB: ${CACHE_L1_MIB:-64}
+      CACHE_REDB_MIB: ${CACHE_REDB_MIB:-16}
+      CACHE_QUEUE_MIB: ${CACHE_QUEUE_MIB:-16}
+      CHECK_CACHE_MIB: ${CHECK_CACHE_MIB:-16}
+      RUST_LOG: ${RUST_LOG:-info}
+
       AUTH_ENABLED: ${AUTH_ENABLED:-false}
       AUTH_USERS: ${AUTH_USERS:-}
       AUTH_TOKEN_EXPIRY: ${AUTH_TOKEN_EXPIRY:-24}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
-      WONIU_HASH_SALT: ${WONIU_HASH_SALT:-}
-      QQPD_COOKIE: ${QQPD_COOKIE:-}
-      QQPD_CHANNELS: ${QQPD_CHANNELS:-}
-      WEIBO_COOKIE: ${WEIBO_COOKIE:-}
-      WEIBO_MOBILE_COOKIE: ${WEIBO_MOBILE_COOKIE:-}
-      WEIBO_UIDS: ${WEIBO_UIDS:-}
-      GYING_COOKIE: ${GYING_COOKIE:-}
     volumes:
       - pansou-cache:/app/cache
 

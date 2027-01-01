@@ -5,7 +5,7 @@ pub(crate) mod html;
 pub mod management;
 pub(crate) mod media_tags;
 pub(crate) mod mirror_catalog;
-pub(crate) mod movie_feed;
+pub(crate) mod mirrors;
 pub(crate) mod paged_vod;
 pub(crate) mod qr;
 pub(crate) mod quark_feed;

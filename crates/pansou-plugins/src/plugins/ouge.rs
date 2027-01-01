@@ -1,24 +1,13 @@
-use crate::common::movie_feed::MovieFeed;
+use crate::common::{mirror_catalog::MirrorCatalog, mirrors::Mirrors};
 
-pub(super) static SOURCE: MovieFeed = MovieFeed {
+// The old JSON feed now answers with a domain notice. The public catalog
+// still exposes per-title downloads on each of the three origins.
+pub(crate) static SOURCE: MirrorCatalog = MirrorCatalog {
     name: "ouge",
-    priority: 2,
-    target: "https://woog.nxog.eu.org/",
-    kind,
+    mirrors: Mirrors::new(&[
+        "https://woog.nxog.eu.org/",
+        "https://woog.430520.xyz/",
+        "https://ogkk.nxog.eu.org/",
+    ]),
+    ..super::muou::SOURCE
 };
-
-fn kind(tag: &str, detected: &'static str) -> &'static str {
-    match tag.trim().to_ascii_uppercase().as_str() {
-        "BD" => "baidu",
-        "KG" => "quark",
-        "UC" => "uc",
-        "ALY" => "aliyun",
-        "XL" => "xunlei",
-        "TY" => "tianyi",
-        "115" => "115",
-        "MB" => "mobile",
-        "123" => "123",
-        "PK" => "pikpak",
-        _ => detected,
-    }
-}

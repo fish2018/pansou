@@ -307,7 +307,8 @@ async fn account_routes_follow_the_plugin_registry() -> Result<()> {
     let management = Arc::new(Management::new(&config)?);
     assert_eq!(management.names(), names);
     let service = Service::with_plugins(config, vec![])?;
-    let app = build_router(service.clone(), None, management.clone());
+    let limits = http::Limits::from_env(&service.config);
+    let app = build_router(service.clone(), None, management.clone(), limits);
     let get = |path: &str| Request::get(path).body(Body::empty());
     let health = request_json(&app, get("/api/health")?, 200).await?;
     assert_eq!(health["management_plugins"], json!(names));
