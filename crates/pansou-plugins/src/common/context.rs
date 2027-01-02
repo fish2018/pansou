@@ -62,22 +62,21 @@ impl From<pansou_net::Error> for PluginError {
 pub struct BatchData {
     searched_at: String,
     pub tg_reachability: pansou_net::BatchReachability,
-    pub(crate) quarkres_selected: bool,
 }
 
 impl Default for BatchData {
     fn default() -> Self {
-        Self::for_sources(&[])
+        Self {
+            searched_at: super::datetime_or_now(None),
+            tg_reachability: Default::default(),
+        }
     }
 }
 
 impl BatchData {
-    pub fn for_sources(sources: &[Arc<dyn AsyncPlugin>]) -> Self {
-        Self {
-            searched_at: super::datetime_or_now(None),
-            tg_reachability: Default::default(),
-            quarkres_selected: sources.iter().any(|source| source.name() == "quarkres"),
-        }
+    /// Compatibility constructor for callers that pass a source list.
+    pub fn for_sources(_sources: &[Arc<dyn AsyncPlugin>]) -> Self {
+        Self::default()
     }
 }
 

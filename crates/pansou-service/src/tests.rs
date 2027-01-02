@@ -1019,6 +1019,36 @@ impl AsyncPlugin for ScriptedSource {
 }
 
 #[tokio::test]
+async fn quarkres_and_its_old_name_share_one_search_and_cache_entry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let catalog = Arc::new(ScriptedSource::new("quarkres"));
+    let other = Arc::new(ScriptedSource::new("other"));
+    let service = Service::with_plugins(
+        Config {
+            cache: Some(dir.path().into()),
+            ..config()
+        },
+        vec![catalog.clone(), other.clone()],
+    )?;
+    let first = service.search(selecting(&["IMJIAOZI"])).await?;
+    assert_eq!(first.merged_by_type["quark"][0].source, "plugin:quarkres");
+    let both = service.search(selecting(&["quarkres", "imjiaozi"])).await?;
+    assert_eq!(both.total, 1);
+    assert_eq!(both.sources["plugin"].state, "cached");
+    assert_eq!(catalog.calls.load(Ordering::SeqCst), 1);
+
+    let mut refresh = selecting(&["quarkres"]);
+    refresh.refresh = true;
+    service.search(refresh).await?;
+    let old_name = service.search(selecting(&["imjiaozi"])).await?;
+    assert_eq!(old_name.sources["plugin"].state, "cached");
+    assert_eq!(old_name.merged_by_type["quark"][0].url, "quarkres-1");
+    assert_eq!(catalog.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(other.calls.load(Ordering::SeqCst), 0);
+    service.shutdown().await
+}
+
+#[tokio::test]
 async fn overlapping_searches_share_work_and_release_fast_plugins_independently() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let paused = |name| {

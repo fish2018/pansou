@@ -65,8 +65,9 @@ jobs:
               health = json.load(response)
           assert health["status"] == "ok"
           plugins = set(health["plugins"])
-          assert health["plugin_count"] == len(plugins) == 52
-          assert {"imjiaozi", "quarkres", "xkykmovie"} <= plugins
+          assert health["plugin_count"] == len(plugins) == 51
+          assert {"quarkres", "xkykmovie"} <= plugins
+          assert "imjiaozi" not in plugins
           resources = health["resources"]
           workers = resources["tokio_worker_threads"]
           assert 1 <= workers <= 16

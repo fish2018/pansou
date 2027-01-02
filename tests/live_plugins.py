@@ -249,7 +249,12 @@ def main():
         parser.error("--check-links must be between 0 and 32")
     if args.magnet_activity and not args.check_links:
         parser.error("--magnet-activity requires a positive --check-links value")
-    cases = [(c.partition(":")[0], c.partition(":")[2] or "流浪地球") for c in args.cases]
+    cases = []
+    for case in args.cases:
+        name, _, keyword = case.partition(":")
+        if name == "imjiaozi":
+            name = "quarkres"
+        cases.append((name, keyword or "流浪地球"))
     if any(not re.fullmatch(r"[a-z0-9_]+", name) for name, _ in cases):
         parser.error("invalid plugin name")
     if args.combined and (args.magnet_activity or not args.check_links or len(cases) < 2

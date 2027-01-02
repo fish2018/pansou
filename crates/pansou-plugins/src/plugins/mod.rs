@@ -13,7 +13,6 @@ mod haitunsou;
 mod hjzhencai;
 mod huban;
 mod ikantv;
-mod imjiaozi;
 mod jutoushe;
 mod kkv;
 mod labi;
@@ -59,7 +58,6 @@ pub use gying::{Gying, GyingSite};
 pub use haitunsou::Haitunsou;
 pub use hjzhencai::Hjzhencai;
 pub use ikantv::IkanTv;
-pub use imjiaozi::Imjiaozi;
 pub use lou1::Lou1;
 pub use meitizy::Meitizy;
 pub use melost::Melost;
@@ -237,6 +235,7 @@ pub fn builtin_accounts(
 }
 
 pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>, url::ParseError> {
+    pansou_core::normalize_plugin_aliases(&mut config.plugins);
     // A service can be rebuilt from its effective config. Re-plan from the
     // original L1 allowance even if the set of enabled catalogs changed.
     config.budget.l1_bytes += std::mem::take(&mut config.budget.detail_cache_bytes);
@@ -336,9 +335,6 @@ pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>,
     if enabled("quarkres") {
         plugins.push(Arc::new(QuarkRes));
     }
-    if enabled("imjiaozi") {
-        plugins.push(Arc::new(Imjiaozi));
-    }
     if enabled("xkykmovie") {
         plugins.push(Arc::new(XkykMovie));
     }
@@ -386,7 +382,6 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         "yunso",
         "quarkres",
         "quark4k",
-        "imjiaozi",
         "xkykmovie",
         "xuexizhinan",
         "duanjuw",
@@ -428,6 +423,7 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
         plugins: active
             .into_iter()
             .chain([
+                "imjiaozi",
                 "hunhepan",
                 "yulinshufa",
                 "NYAA",

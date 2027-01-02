@@ -137,7 +137,7 @@ curl -G http://localhost:8888/api/search --data-urlencode 'kw=凡人修仙传' -
 | **PROXY** | 出站代理 | 无 | 如：`PROXY=socks5://127.0.0.1:7897` |
 | **HTTPS_PROXY/HTTP_PROXY** | HTTPS/HTTP代理 | 无 | 如：`HTTPS_PROXY=http://127.0.0.1:1080`,`HTTP_PROXY=http://127.0.0.1:1080` |
 | **CHANNELS** | 默认搜索的TG频道 | `tgsearchers7` | 多个频道用逗号分隔 |
-| **ENABLED_PLUGINS** | 启用的插件 ID | [全部 52 个插件](crates/pansou-core/src/config.rs) | 逗号分隔的列表覆盖默认值，显式留空关闭全部插件 |
+| **ENABLED_PLUGINS** | 启用的插件 ID | [全部 51 个插件](crates/pansou-core/src/config.rs) | 逗号分隔的列表覆盖默认值，显式留空关闭全部插件 |
 | **ASYNC_PLUGIN_ENABLED** | 是否启用插件搜索 | `true` | 关闭后只使用TG来源 |
 | **NO_PROXY** | 跳过代理的地址 | 无 | 多个地址用逗号分隔 |
 
@@ -147,7 +147,7 @@ curl -G http://localhost:8888/api/search --data-urlencode 'kw=凡人修仙传' -
 
 PanSou支持可选的安全认证功能，默认关闭。开启后，搜索、链接检测和账号管理需要提供有效的JWT Token。详见[认证说明](docs/API.md#认证说明)。
 
-默认启用 48 个公共插件和 4 个账号插件。账号插件 `gying`、`qqpd`、`weibo` 和 `woniu` 需要有效的上游会话才能参与搜索。关闭认证时，所有能访问服务的用户都可以管理这些插件并使用已配置的上游会话。
+默认启用 47 个公共插件和 4 个账号插件。账号插件 `gying`、`qqpd`、`weibo` 和 `woniu` 需要有效的上游会话才能参与搜索。关闭认证时，所有能访问服务的用户都可以管理这些插件并使用已配置的上游会话。
 
 | 环境变量 | 描述 | 默认值 | 说明 |
 |----------|------|--------|------|

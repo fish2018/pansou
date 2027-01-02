@@ -9,7 +9,7 @@ use pansou_core::{
     Config, PluginKeys, SearchRequest, SearchResponse, SourceStatus, tg_cache_key, unique_records,
 };
 use pansou_net::{Http, ProxyConfig};
-use pansou_plugins::{AsyncPlugin, BatchData, SearchContext, Telegram, builtin_plugins};
+use pansou_plugins::{AsyncPlugin, SearchContext, Telegram, builtin_plugins};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex as StdMutex, RwLock, atomic::AtomicUsize},
@@ -550,7 +550,7 @@ impl Service {
 
     async fn prepare_search_bounded(
         self: &Arc<Self>,
-        req: SearchRequest,
+        mut req: SearchRequest,
         sessions: &[Source],
         wait_for_completion: bool,
     ) -> Result<SearchView> {
@@ -567,6 +567,7 @@ impl Service {
         let plugins: Vec<Source> = if req.src == "tg" {
             Vec::new()
         } else {
+            pansou_core::normalize_plugin_aliases(&mut req.plugins);
             let registry = self
                 .plugins
                 .read()
@@ -997,8 +998,7 @@ impl Service {
             ext.insert("refresh".into(), true.into());
         }
         let context = SearchContext {
-            // Include cached sources when deciding whether a fallback host is already covered.
-            batch_data: Arc::new(BatchData::for_sources(selected)),
+            batch_data: Arc::default(),
             http: self.http.clone(),
             ext: Arc::new(ext),
             cancel: self.cancel.token().child_token(),

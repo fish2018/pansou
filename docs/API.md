@@ -145,7 +145,7 @@ curl -X POST http://localhost:8888/api/auth/logout
 | src | string | `all` 同时搜索，`tg` 只查频道，`plugin` 只查插件 |
 | res | string | `merged_by_type` 按盘合并，别名 `merge`。`results` 返回记录，`all` 同时返回两种视图 |
 | channels | string[] | 空时用默认频道，最多 512 项，使用频道名 |
-| plugins | string[] | 空时使用全部可用插件，指定时与已启用插件取交集，忽略大小写。单搜和合搜可复用同一插件的快照及在途任务 |
+| plugins | string[] | 空时使用全部可用插件，指定时与已启用插件取交集，忽略大小写。旧名 `imjiaozi` 映射到 `quarkres`，同时指定只查询一次。单搜和合搜复用同一插件的快照及在途任务 |
 | cloud_types | string[] | 空时全部。只限制 merged_by_type，原始记录仍可能含其他盘型 |
 | filter | object | include、exclude 均为 string[]。忽略大小写的子串匹配。包含项任一命中即可，排除项任一命中即剔除。合并视图匹配 note，记录视图匹配标题和非空作品名 |
 | refresh | boolean | false。true 请求重新采集，追更用 false |
@@ -435,7 +435,7 @@ curl http://localhost:8888/api/health
 }
 ```
 
-`GET /api/health` 返回 HTTP 200。示例中容器可用 4 核，内存上限 2 GiB，应用预算 1152 MiB，可分配 30 个快照名额。示例仅配置 1 个频道、2 个插件，自动计算的来源并发上限为 13。镜像默认配置 111 个频道、52 个插件，自动上限为 173。Compose 默认显式设置 `CONCURRENCY=256`。
+`GET /api/health` 返回 HTTP 200。示例中容器可用 4 核，内存上限 2 GiB，应用预算 1152 MiB，可分配 30 个快照名额。示例仅配置 1 个频道、2 个插件，自动计算的来源并发上限为 13。镜像默认配置 111 个频道、51 个插件，自动上限为 172。Compose 默认显式设置 `CONCURRENCY=256`。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|

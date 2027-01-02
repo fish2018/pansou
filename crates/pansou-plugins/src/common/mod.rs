@@ -8,7 +8,6 @@ pub(crate) mod mirror_catalog;
 pub(crate) mod mirrors;
 pub(crate) mod paged_vod;
 pub(crate) mod qr;
-pub(crate) mod quark_feed;
 mod record;
 mod rules;
 pub(crate) mod session;

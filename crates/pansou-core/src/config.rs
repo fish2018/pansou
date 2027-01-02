@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf, time::Duration};
 
 // An explicit empty ENABLED_PLUGINS still means no plugins.
-pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,imjiaozi,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xkykmovie,xuexizhinan,yunso,yunsou,zxzj";
+pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xkykmovie,xuexizhinan,yunso,yunsou,zxzj";
 
 #[derive(Clone)]
 pub struct Config {
@@ -40,6 +40,23 @@ pub fn csv(raw: &str) -> Vec<String> {
         .collect()
 }
 
+/// Older configurations and saved searches may select either name or both.
+/// Count and dispatch the catalog once, at its first position in the list.
+pub fn normalize_plugin_aliases(names: &mut Vec<String>) {
+    let mut seen_quarkres = false;
+    names.retain_mut(|name| {
+        if !name.eq_ignore_ascii_case("imjiaozi") && !name.eq_ignore_ascii_case("quarkres") {
+            return true;
+        }
+        if seen_quarkres {
+            return false;
+        }
+        seen_quarkres = true;
+        "quarkres".clone_into(name);
+        true
+    });
+}
+
 pub fn number(key: &str, fallback: usize) -> usize {
     env::var(key)
         .ok()
@@ -76,9 +93,10 @@ impl Config {
         if channels.is_empty() {
             channels.push("tgsearchers7".into());
         }
-        let plugins = csv(env::var("ENABLED_PLUGINS")
+        let mut plugins = csv(env::var("ENABLED_PLUGINS")
             .as_deref()
             .unwrap_or(DEFAULT_PLUGINS));
+        normalize_plugin_aliases(&mut plugins);
         let plugins_enabled = enabled("ASYNC_PLUGIN_ENABLED");
         let plugin_count = if plugins_enabled { plugins.len() } else { 0 };
         let automatic_concurrency = (channels.len() + plugin_count + 10).min(256);
