@@ -1329,6 +1329,7 @@ mod tests {
             },
             plugins: vec![],
             tg: None,
+            combination: None,
             plugin_progress: vec![Progress::cached(Arc::new(pansou_cache::Snapshot {
                 records: vec![Record {
                     unique_id: "dygang-1".into(),

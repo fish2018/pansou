@@ -49,6 +49,34 @@ fn freshness(age: Duration) -> i32 {
     20
 }
 
+#[derive(Clone, Copy)]
+struct RankInputs {
+    date: Option<OffsetDateTime>,
+    bonus: i32,
+}
+
+impl RankInputs {
+    fn new(row: &Record) -> Self {
+        let keywords = ["合集", "系列", "全", "完", "最新", "附"];
+        let bonus = if let Some(n) = keywords.iter().position(|word| row.title.contains(word)) {
+            (keywords.len() + 1 - n) as i32 * 70
+        } else if row
+            .title
+            .as_bytes()
+            .windows(b"complete".len())
+            .any(|word| word.eq_ignore_ascii_case(b"complete"))
+        {
+            70
+        } else {
+            0
+        };
+        Self {
+            date: timestamp(&row.datetime),
+            bonus,
+        }
+    }
+}
+
 struct Ranked<'a> {
     row: Cow<'a, Record>,
     policy: PluginPolicy,
@@ -60,6 +88,16 @@ struct Ranked<'a> {
 impl<'a> Ranked<'a> {
     fn new(
         row: Cow<'a, Record>,
+        policies: &HashMap<&str, PluginPolicy>,
+        now: OffsetDateTime,
+    ) -> Self {
+        let inputs = RankInputs::new(&row);
+        Self::with_inputs(row, inputs, policies, now)
+    }
+
+    fn with_inputs(
+        row: Cow<'a, Record>,
+        RankInputs { date, bonus }: RankInputs,
         policies: &HashMap<&str, PluginPolicy>,
         now: OffsetDateTime,
     ) -> Self {
@@ -78,20 +116,6 @@ impl<'a> Ranked<'a> {
             4 => -200,
             _ => 0,
         };
-        let keywords = ["合集", "系列", "全", "完", "最新", "附"];
-        let bonus = if let Some(n) = keywords.iter().position(|word| row.title.contains(word)) {
-            (keywords.len() + 1 - n) as i32 * 70
-        } else if row
-            .title
-            .as_bytes()
-            .windows(b"complete".len())
-            .any(|word| word.eq_ignore_ascii_case(b"complete"))
-        {
-            70
-        } else {
-            0
-        };
-        let date = timestamp(&row.datetime);
         let points = date.map_or(0, |date| freshness(now - date));
         let score = priority + bonus + points;
         let include = date.is_some() || bonus > 0 || policy.priority <= 2;
@@ -102,6 +126,76 @@ impl<'a> Ranked<'a> {
             score,
             include,
         }
+    }
+}
+
+struct IndexedRow {
+    member: usize,
+    offset: usize,
+    inputs: RankInputs,
+}
+
+/// Cross-plugin deduplication and immutable ranking inputs. The member
+/// snapshots own all strings and links, including the winning records.
+pub struct PluginIndex {
+    rows: Box<[IndexedRow]>,
+}
+
+impl PluginIndex {
+    pub fn new(parts: &[&[Record]]) -> Self {
+        let positions = parts
+            .iter()
+            .enumerate()
+            .flat_map(|(member, rows)| (0..rows.len()).map(move |offset| (member, offset)));
+        let winners = super::unique_by(positions, |&(member, offset)| &parts[member][offset]);
+        let rows = winners
+            .into_iter()
+            .map(|(member, offset)| IndexedRow {
+                member,
+                offset,
+                inputs: RankInputs::new(&parts[member][offset]),
+            })
+            .collect();
+        Self { rows }
+    }
+
+    pub fn bytes(&self) -> usize {
+        size_of_val(&*self.rows)
+    }
+
+    /// Pass the original immutable member slices in registry order. Telegram
+    /// precedes the public plugins and account results follow them on ties.
+    pub fn render<'a>(
+        &self,
+        req: &SearchRequest,
+        parts: &[&'a [Record]],
+        telegram: &'a [Record],
+        supplements: impl Iterator<Item = &'a Record>,
+        sources: BTreeMap<String, SourceStatus>,
+        policies: &HashMap<&str, PluginPolicy>,
+    ) -> SearchResponse {
+        let public = self
+            .rows
+            .iter()
+            .map(|entry| (&parts[entry.member][entry.offset], entry.inputs));
+        let now = OffsetDateTime::now_utc();
+        let rank = |(row, inputs)| Ranked::with_inputs(Cow::Borrowed(row), inputs, policies, now);
+        let mut supplements = supplements.peekable();
+        let ranked = if telegram.is_empty() && supplements.peek().is_none() {
+            public.map(rank).collect()
+        } else {
+            let extra = |row| (row, RankInputs::new(row));
+            let all = telegram
+                .iter()
+                .map(extra)
+                .chain(public)
+                .chain(supplements.map(extra));
+            super::unique_by(all, |(row, _)| *row)
+                .into_iter()
+                .map(rank)
+                .collect()
+        };
+        render_ranked(req, ranked, sources)
     }
 }
 
@@ -365,7 +459,15 @@ fn render<'a>(
     policies: &HashMap<&str, PluginPolicy>,
 ) -> SearchResponse {
     let now = OffsetDateTime::now_utc();
-    let mut ranked: Vec<_> = rows.map(|row| Ranked::new(row, policies, now)).collect();
+    let ranked = rows.map(|row| Ranked::new(row, policies, now)).collect();
+    render_ranked(req, ranked, sources)
+}
+
+fn render_ranked(
+    req: &SearchRequest,
+    mut ranked: Vec<Ranked<'_>>,
+    sources: BTreeMap<String, SourceStatus>,
+) -> SearchResponse {
     ranked.sort_by(|a, b| {
         b.score
             .cmp(&a.score)
@@ -500,6 +602,59 @@ mod tests {
                 serde_json::to_value(expected)?
             );
             assert_eq!(better.links.len(), 2);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn indexed_plugins_match_full_merge_with_telegram_and_accounts() -> Result<(), serde_json::Error>
+    {
+        let a = [row("p-1", "合集", "old"), row("p-2", "全集", "shared")];
+        let mut better = row("p-1", "合集", "new");
+        better.content = "more".into();
+        better.datetime = "2025-10-04T12:00:00Z".into();
+        let b = [better, row("q-1", "系列", "shared")];
+        let parts = [a.as_slice(), b.as_slice()];
+        let index = PluginIndex::new(&parts);
+        let mut post = row("p-1", "合集", "tg");
+        post.channel = "feed".into();
+        post.content = "more".into();
+        let account = [row("q-1", "系列", "tie"), row("private-1", "全", "extra")];
+        let policies = HashMap::from([(
+            "q",
+            PluginPolicy {
+                priority: 1,
+                ..Default::default()
+            },
+        )]);
+        for res in ["merge", "results", "all"] {
+            let req = SearchRequest {
+                res: res.into(),
+                filter: Filter {
+                    exclude: vec!["全集".into()],
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            for (before, after) in [
+                (&[][..], &[][..]),
+                (std::slice::from_ref(&post), account.as_slice()),
+            ] {
+                let all = before.iter().chain(&a).chain(&b).chain(after);
+                let expected = snapshot_view(&req, all, BTreeMap::new(), &policies);
+                let actual = index.render(
+                    &req,
+                    &parts,
+                    before,
+                    after.iter(),
+                    BTreeMap::new(),
+                    &policies,
+                );
+                assert_eq!(
+                    serde_json::to_value(actual)?,
+                    serde_json::to_value(expected)?
+                );
+            }
         }
         Ok(())
     }

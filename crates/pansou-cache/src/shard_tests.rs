@@ -34,6 +34,55 @@ async fn queue(store: &Store, key: &str, snapshot: Snapshot) -> Result<oneshot::
 }
 
 #[tokio::test]
+async fn snapshot_refs_follow_public_l1_identity_and_expiry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let store = Store::open(&config(&dir, 1))?;
+    let key = "catalog";
+    let mut value = sample(10);
+    assert_eq!(
+        queue(&store, key, value.clone()).await?.await?,
+        Commit::Committed
+    );
+    // Retain both the wrapper and the snapshot to exercise invalidation before drop.
+    let old = store.l1.get(key).await.expect("public L1 entry");
+    let first = store
+        .snapshot_ref(key, &old.snapshot)
+        .await
+        .expect("original ref");
+    assert!(Arc::ptr_eq(&first.upgrade().expect("live"), &old.snapshot));
+    assert!(first.upgrade_at(value.expires_at - 1).is_some());
+    assert!(first.upgrade_at(value.expires_at).is_none());
+    assert!(
+        store
+            .snapshot_ref(key, &Arc::new(value.clone()))
+            .await
+            .is_none()
+    );
+
+    value.revision += 1;
+    assert_eq!(
+        queue(&store, key, value.clone()).await?.await?,
+        Commit::Committed
+    );
+    assert!(first.upgrade().is_none());
+    assert!(store.snapshot_ref(key, &old.snapshot).await.is_none());
+
+    let current = store.l1.get(key).await.expect("replacement L1 entry");
+    let second = store
+        .snapshot_ref(key, &current.snapshot)
+        .await
+        .expect("replacement ref");
+    store.l1.invalidate(key).await;
+    assert!(second.upgrade().is_none());
+    let restored = store.get(key).await?.expect("L2 hit");
+    assert_eq!(*restored, value);
+    assert!(store.snapshot_ref(key, &restored).await.is_some());
+    assert!(store.snapshot_ref(key, &current.snapshot).await.is_none());
+    assert!(second.upgrade().is_none());
+    store.shutdown().await
+}
+
+#[tokio::test]
 async fn legacy_to_shards_and_back_preserves_versions_and_expiry() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let old = Database::create(dir.path().join("search.redb"))?;

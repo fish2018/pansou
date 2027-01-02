@@ -543,6 +543,12 @@ def search_concurrency_cases(go, rust):
             compare(f"{name} state", data["sources"]["plugin"]["state"], "cached")
         return titles
 
+    def check_combinations(port, hits, misses):
+        code, _, health = request(port, "GET", "/api/health")
+        combinations = health["resources"]["plugin_combinations"]
+        compare("Rust plugin combination hits and misses",
+                (code, combinations["hits"], combinations["misses"]), (200, hits, misses))
+
     with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as proxy:
         worker = threading.Thread(target=proxy.serve_forever)
         worker.start()
@@ -576,14 +582,20 @@ def search_concurrency_cases(go, rust):
                 with server(rust, options) as port:
                     check_cache(port, ["kkv"], ["kkv.q-23.cn"])
                     check_cache(port, both, ["www.1lou.me"])
+                    check_combinations(port, hits=0, misses=1)
                     check_cache(port, ["lou1"], [])
                     check_cache(port, ["lou1", "kkv"], [], ext={"title_en": "Other", "request_id": 1})
+                    check_combinations(port, hits=1, misses=1)
                     kkv["detail"] = kkv["detail"].replace("合集", "补档")
                     check_cache(port, ["kkv"], ["kkv.q-23.cn"], refresh=True)
                     combined = check_cache(port, both, [])
                     compare("Rust combined search uses refreshed KKV", combined["kkv"], "仙逆 & 补档")
+                    check_combinations(port, hits=1, misses=2)
                 with server(rust, options) as port:
                     compare("Rust restored plugin results", check_cache(port, both, []), combined)
+                    check_combinations(port, hits=0, misses=1)
+                    compare("Rust rebuilt plugin combination", check_cache(port, both, []), combined)
+                    check_combinations(port, hits=1, misses=1)
         finally:
             proxy.shutdown()
             worker.join()

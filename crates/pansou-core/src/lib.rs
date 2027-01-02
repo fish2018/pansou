@@ -10,7 +10,7 @@ pub use media_tags::{
     MEDIA_TAGS_REVISION, MEDIA_TAGS_VERSION, MediaEvidence, MediaTagBudget, MediaTags,
     restricted_media_scope,
 };
-pub use view::{PluginPolicy, snapshot_view, view, view_with_policies};
+pub use view::{PluginIndex, PluginPolicy, snapshot_view, view, view_with_policies};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -196,6 +196,11 @@ impl<'a> PluginKeys<'a> {
     }
 
     pub fn key(&self, name: &str) -> String {
+        hex::encode(self.digest(name))
+    }
+
+    /// The in-memory combination uses the same keys as the individual snapshots.
+    pub fn digest(&self, name: &str) -> [u8; 32] {
         // These two plugins replace the search term. ikantv sends both terms.
         let mut hash = match (name, self.english) {
             ("nyaa" | "thepiratebay", Some(title)) => Self::term(title),
@@ -207,7 +212,7 @@ impl<'a> PluginKeys<'a> {
         {
             Self::field(&mut hash, title);
         }
-        hex::encode(hash.finalize())
+        hash.finalize().into()
     }
 }
 
@@ -327,20 +332,38 @@ impl Record {
 }
 
 pub fn merge<T: Borrow<Record>>(records: &mut Vec<T>, incoming: impl IntoIterator<Item = T>) {
-    merge_by_key(records, incoming, |row| row.borrow().key::<String>());
+    merge_by_key(
+        records,
+        incoming,
+        |row| row.borrow().key::<String>(),
+        |row| row.borrow().score(),
+    );
 }
 
 // Snapshots keep the original strings alive even when a richer row wins.
 pub fn unique_records<'a>(incoming: impl Iterator<Item = &'a Record>) -> Vec<&'a Record> {
+    unique_by(incoming, |row| *row)
+}
+
+fn unique_by<'a, T>(
+    incoming: impl Iterator<Item = T>,
+    record: impl Fn(&T) -> &'a Record,
+) -> Vec<T> {
     let mut rows = Vec::with_capacity(incoming.size_hint().0);
-    merge_by_key(&mut rows, incoming, |row| row.key::<&str>());
+    merge_by_key(
+        &mut rows,
+        incoming,
+        |row| record(row).key::<&str>(),
+        |row| record(row).score(),
+    );
     rows
 }
 
-fn merge_by_key<T: Borrow<Record>, S: Eq + std::hash::Hash>(
+fn merge_by_key<T, S: Eq + std::hash::Hash>(
     records: &mut Vec<T>,
     incoming: impl IntoIterator<Item = T>,
     key: impl Fn(&T) -> RecordKey<S>,
+    score: impl Fn(&T) -> usize,
 ) {
     let mut positions: HashMap<_, _> = records
         .iter()
@@ -353,7 +376,7 @@ fn merge_by_key<T: Borrow<Record>, S: Eq + std::hash::Hash>(
         let index = *positions.entry(key(&row)).or_insert(records.len());
         if index == records.len() {
             records.push(row);
-        } else if row.borrow().score() > records[index].borrow().score() {
+        } else if score(&row) > score(&records[index]) {
             records[index] = row;
         }
     }

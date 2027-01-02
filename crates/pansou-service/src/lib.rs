@@ -26,6 +26,7 @@ use tokio_util::{
 };
 
 mod check;
+mod combinations;
 mod liveness;
 mod magnet;
 mod reachability;
@@ -35,6 +36,7 @@ mod view;
 pub use check::{
     CheckRequest, CheckRequestError, CheckResponse, CheckService, StatusResponse, check_links,
 };
+use combinations::CombinationCache;
 pub use liveness::Report as LivenessReport;
 pub use reachability::TgHealth;
 use reachability::{Gate, PROBE_BUDGET};
@@ -355,6 +357,7 @@ pub struct Service {
     http: Arc<Http>,
     tg_gate: Arc<Gate>,
     store: Store,
+    combinations: Option<CombinationCache>,
     active: KeyLocks<Option<Arc<Flight>>>,
     timing: StdMutex<timing::Timing>,
     tasks: TaskTracker,
@@ -405,7 +408,9 @@ impl Service {
             );
         }
         let http = Arc::new(Http::with_proxy(config.outbound, &config.budget, proxy)?);
-        let (store, disk) = Store::open_with_checks(&config)?;
+        let mut storage = config.clone();
+        let combinations = CombinationCache::allocate(&mut storage, &plugins);
+        let (store, disk) = Store::open_with_checks(&storage)?;
         let mut check = CheckService::with_limits(
             http.limits().clone(),
             &config.budget,
@@ -422,6 +427,7 @@ impl Service {
             http,
             tg_gate: Arc::default(),
             store,
+            combinations,
             logical: Arc::new(Semaphore::new(config.concurrency.max(1))),
             owners: Arc::new(Semaphore::new(config.budget.max_batches)),
             admission_waiters: Semaphore::new(config.search_admission_max_waiters),
@@ -444,6 +450,7 @@ impl Service {
         serde_json::json!({
             "budget":self.config.budget,
             "cache": self.store.usage(),
+            "plugin_combinations": self.combinations.as_ref().map(CombinationCache::usage),
             "check_cache_weight":check_weight,
             "check_disk":self.check.disk.as_ref().map(|disk| disk.usage()),
             "proxy_clients":clients,
@@ -606,6 +613,12 @@ impl Service {
             });
             main = &combined;
         }
+        let keys = PluginKeys::new(&req.kw, &req.ext);
+        let main_keys: Vec<_> = main.iter().map(|p| keys.digest(p.name())).collect();
+        let combinations = self.combinations.as_ref().filter(|_| {
+            main.len() >= 2 && main.iter().all(|plugin| plugin.cache_scope().is_none())
+        });
+        let mut combination = None;
         let mut remaining = self.config.budget.batch_bytes;
         let (mut tg, mut subscriptions) = tokio::try_join!(
             self.subscribe_tg(channels, &req, &admission, || {
@@ -622,14 +635,24 @@ impl Service {
                     })
                     .collect()
             }),
-            self.subscribe_plugins(
-                main,
-                &req,
-                &admission,
-                PluginGroup::Main {
-                    remaining: &mut remaining
+            async {
+                if !req.refresh
+                    && let Some((subscriptions, hit)) = combinations.and_then(|c| c.get(&main_keys))
+                {
+                    combination = Some(hit);
+                    return Ok(subscriptions);
                 }
-            )
+                self.subscribe_plugins(
+                    main,
+                    &main_keys,
+                    &req,
+                    &admission,
+                    PluginGroup::Main {
+                        remaining: &mut remaining,
+                    },
+                )
+                .await
+            }
         )?;
         let reuse_empty = tg
             .iter()
@@ -641,6 +664,7 @@ impl Service {
             let subscription = self
                 .subscribe_plugins(
                     std::slice::from_ref(plugin),
+                    &[keys.digest(plugin.name())],
                     &req,
                     &admission,
                     PluginGroup::Supplement { reuse_empty },
@@ -673,6 +697,13 @@ impl Service {
             .into_iter()
             .map(|(name, sub)| (name, sub.progress()))
             .collect();
+        if combination.is_none()
+            && let Some(cache) = combinations
+        {
+            combination = cache
+                .remember(&self.store, main_keys, &plugin_progress)
+                .await;
+        }
         let mut active = tg
             .iter()
             .chain(&plugin_progress)
@@ -687,6 +718,7 @@ impl Service {
             plugins,
             tg,
             plugin_progress,
+            combination,
             supplements,
         })
     }
@@ -806,6 +838,7 @@ impl Service {
     async fn subscribe_plugins(
         self: &Arc<Self>,
         selected: &[Source],
+        keys: &[[u8; 32]],
         req: &SearchRequest,
         admission: &SearchAdmission,
         mut group: PluginGroup<'_>,
@@ -813,11 +846,10 @@ impl Service {
         if selected.is_empty() {
             return Ok(Vec::new());
         }
-        let keys = PluginKeys::new(&req.kw, &req.ext);
         let cached_sibling = matches!(group, PluginGroup::Supplement { reuse_empty: true });
         let mut candidates = Vec::with_capacity(selected.len());
         for (i, plugin) in selected.iter().enumerate() {
-            let key = keys.key(plugin.name());
+            let key = hex::encode(keys[i]);
             let hit = self.memory_hit(&key, Some(plugin), req).await;
             candidates.push((i, key, hit));
         }

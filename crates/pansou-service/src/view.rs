@@ -1,14 +1,15 @@
-use crate::{Progress, Service, Source};
+use crate::{Progress, Service, Source, combinations::Combination};
 use pansou_core::{
     PluginPolicy, SearchRequest, SearchResponse, SourceStatus, ValidityMode, snapshot_view,
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 pub struct SearchView {
     pub(super) req: SearchRequest,
     pub(super) plugins: Vec<Source>,
     pub(super) tg: Option<Progress>,
     pub(super) plugin_progress: Vec<Progress>,
+    pub(super) combination: Option<Arc<Combination>>,
     pub(super) supplements: Vec<(String, Progress)>,
 }
 
@@ -55,6 +56,7 @@ impl SearchView {
             plugins,
             tg,
             plugin_progress,
+            combination,
             supplements,
         } = self;
         let policies = plugins
@@ -81,11 +83,24 @@ impl SearchView {
         for (name, progress) in &supplements {
             sources.insert(name.clone(), progress.status());
         }
-        let records = tg
+        let telegram = tg
+            .as_ref()
+            .map(|p| p.snapshot.records.as_slice())
+            .unwrap_or_default();
+        let accounts = supplements.iter().flat_map(|(_, p)| &p.snapshot.records);
+        if let Some(group) = combination {
+            let parts: Vec<_> = plugin_progress
+                .iter()
+                .map(|p| p.snapshot.records.as_slice())
+                .collect();
+            return group
+                .index
+                .render(&req, &parts, telegram, accounts, sources, &policies);
+        }
+        let records = telegram
             .iter()
-            .chain(&plugin_progress)
-            .chain(supplements.iter().map(|(_, progress)| progress))
-            .flat_map(|p| &p.snapshot.records);
+            .chain(plugin_progress.iter().flat_map(|p| &p.snapshot.records))
+            .chain(accounts);
         snapshot_view(&req, records, sources, &policies)
     }
 }

@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex as StdMutex, RwLock, Weak,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -303,6 +303,39 @@ struct Cached {
     weight: u32,
     // One L1 slot per query. Only the owning session can reuse its contents.
     session: Option<[u8; 16]>,
+    // Moka or a concurrent reader can still hold the entry after its removal.
+    evicted: AtomicBool,
+}
+
+impl Cached {
+    fn new(snapshot: Arc<Snapshot>, session: Option<[u8; 16]>) -> Self {
+        Self {
+            weight: snapshot.weight(),
+            snapshot,
+            session,
+            evicted: AtomicBool::new(false),
+        }
+    }
+
+    fn valid_at(&self, session: Option<[u8; 16]>, at: u64) -> bool {
+        self.session == session
+            && self.snapshot.expires_at > at
+            && !self.evicted.load(Ordering::Acquire)
+    }
+}
+
+/// A non-owning reference to one specific public L1 entry.
+pub struct SnapshotRef(Weak<Cached>);
+
+impl SnapshotRef {
+    pub fn upgrade(&self) -> Option<Arc<Snapshot>> {
+        self.upgrade_at(now())
+    }
+
+    fn upgrade_at(&self, at: u64) -> Option<Arc<Snapshot>> {
+        let entry = self.0.upgrade()?;
+        entry.valid_at(None, at).then(|| entry.snapshot.clone())
+    }
 }
 
 // Cumulative timings per batch. The queue sample is for its oldest entry.
@@ -462,6 +495,7 @@ impl Store {
             l1: Cache::builder()
                 .max_capacity(config.budget.l1_bytes as u64)
                 .weigher(|_: &String, v: &Arc<Cached>| v.weight)
+                .eviction_listener(|_, entry, _| entry.evicted.store(true, Ordering::Release))
                 .build(),
             queue: Arc::new(Semaphore::new(config.budget.queue_bytes)),
             threshold: config.compress_at,
@@ -514,16 +548,18 @@ impl Store {
     }
     pub async fn get_l1_for(&self, key: &str, session: Option<[u8; 16]>) -> Option<Arc<Snapshot>> {
         let hit = self.l1.get(key).await?;
-        (hit.session == session && hit.snapshot.expires_at > now()).then(|| hit.snapshot.clone())
+        hit.valid_at(session, now()).then(|| hit.snapshot.clone())
+    }
+    /// Only bind a derived result to the exact public snapshot used to build it.
+    pub async fn snapshot_ref(&self, key: &str, snapshot: &Arc<Snapshot>) -> Option<SnapshotRef> {
+        let hit = self.l1.get(key).await?;
+        (Arc::ptr_eq(&hit.snapshot, snapshot) && hit.valid_at(None, now()))
+            .then(|| SnapshotRef(Arc::downgrade(&hit)))
     }
     /// The caller serializes writes for the same key. Session snapshots live only in L1.
     pub async fn put_session(&self, key: String, session: [u8; 16], snapshot: Arc<Snapshot>) {
         if snapshot.expires_at > now() {
-            let cached = Cached {
-                weight: snapshot.weight(),
-                snapshot,
-                session: Some(session),
-            };
+            let cached = Cached::new(snapshot, Some(session));
             self.l1.insert(key, Arc::new(cached)).await;
         }
     }
@@ -539,11 +575,9 @@ impl Store {
             return Ok(Some(hit));
         }
         let read = Self::read_entry(shard, key, &slot, |entry| {
-            entry.decode().map(|snapshot| Cached {
-                weight: snapshot.weight(),
-                snapshot: Arc::new(snapshot),
-                session: None,
-            })
+            entry
+                .decode()
+                .map(|snapshot| Cached::new(Arc::new(snapshot), None))
         })
         .await?;
         let Some(hit) = read else { return Ok(None) };
@@ -620,33 +654,28 @@ impl Store {
         drop(cached);
         drop(queued);
         let threshold = self.threshold;
-        let weight = snapshot.weight();
-        let inline = cold.is_none() && weight <= INLINE_ENCODE_BYTES;
+        let cached = Cached::new(snapshot, None);
+        let inline = cold.is_none() && cached.weight <= INLINE_ENCODE_BYTES;
         let prepare = move || -> Result<_> {
             if let Some(db) = cold {
                 match stored_version(&db, &key) {
-                    Ok(Some(old)) if old >= version => return Ok((key, snapshot, None)),
+                    Ok(Some(old)) if old >= version => return Ok((key, cached, None)),
                     Err(error) => {
                         tracing::warn!(%error,"cache version read failed, treating as miss")
                     }
                     _ => (),
                 }
             }
-            let bytes = encode(&snapshot, threshold)?;
-            Ok((key, snapshot, Some(bytes)))
+            let bytes = encode(&cached.snapshot, threshold)?;
+            Ok((key, cached, Some(bytes)))
         };
-        let (key, snapshot, bytes) = if inline {
+        let (key, cached, bytes) = if inline {
             prepare()?
         } else {
             tokio::task::spawn_blocking(prepare).await??
         };
-        let Some(bytes) = bytes.filter(|_| snapshot.expires_at > now()) else {
+        let Some(bytes) = bytes.filter(|_| cached.snapshot.expires_at > now()) else {
             return Ok(Write::Stale);
-        };
-        let cached = Cached {
-            snapshot,
-            weight,
-            session: None,
         };
         self.l1.insert(key.clone(), Arc::new(cached)).await;
         Ok(self.enqueue(shard, key, version, bytes, slot.clone(), &mut pending))
@@ -1378,6 +1407,7 @@ mod tests {
             store
                 .put_session(key.into(), session, snapshot.clone())
                 .await;
+            assert!(store.snapshot_ref(key, &snapshot).await.is_none());
             assert_eq!(store.get_l1_for(key, Some(session)).await, Some(snapshot));
             assert!(store.get_l1(key).await.is_none());
             assert!(store.get(key).await?.is_none());

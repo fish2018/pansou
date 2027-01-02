@@ -3409,6 +3409,7 @@ mod protocol_tests {
                         plugins: vec![],
                         tg: None,
                         plugin_progress: vec![crate::Progress::cached(snapshot.clone())],
+                        combination: None,
                         supplements: Vec::new(),
                     })
                     .await;

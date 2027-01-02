@@ -463,6 +463,7 @@ curl http://localhost:8888/api/health
 | `outbound_active` / `outbound_attempts` | 当前占用的出站许可数和进程启动以来的累计出站尝试次数，含搜索、探测和验链 |
 | `response_reserved_bytes` / `parser_reserved_bytes` | 当前预留的响应与解析字节数，分别与 `budget.response_bytes`、`budget.parser_bytes` 对照 |
 | `cache` / `check_disk` | 搜索和验链的持久化状态。看 `shard_count`、`queue_bytes` 和累计 `dropped_writes`。验链磁盘缓存关闭或不可用时 `check_disk` 为 null |
+| `plugin_combinations` | 公共插件组合主缓存。普通合搜的命中和未命中次数分别为 `hits` 和 `misses`，单搜与强刷跳过计数。`weight` 为估算用量，`capacity` 为预算上限，单位均为字节。未启用时为 null |
 | `check_cache_weight` / `proxy_clients` | 验链缓存权重和当前缓存的代理客户端数，客户端上限见 `budget.proxy_clients` |
 
 某个分支整体过载时，对应的 `state` 为 `overloaded`。插件中有部分过载、部分命中时，汇总状态可显示 `partial`。全部活跃分支过载时，搜索返回 HTTP 503，日志记录 `search capacity exhausted`。连续采样 `active_batches`、`admission_waiters` 和 `outbound_active`，分别与批次、等待和出站上限对照。若连接在收到 HTTP 响应前超时，检查代理与后端监听队列、进程文件描述符余量。累计计数在服务重启后重新开始。[资源预算与容量规划](系统开发设计文档.md#10-部署参数与容量规划)

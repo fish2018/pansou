@@ -1049,6 +1049,163 @@ async fn quarkres_and_its_old_name_share_one_search_and_cache_entry() -> Result<
 }
 
 #[tokio::test]
+async fn refreshing_one_plugin_rebuilds_only_combinations_that_use_it() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let a = Arc::new(ScriptedSource::new("quarkres"));
+    let b = Arc::new(ScriptedSource::new("b"));
+    let c = Arc::new(ScriptedSource::new("c"));
+    let service = Service::with_plugins(
+        Config {
+            cache: Some(dir.path().into()),
+            ..config()
+        },
+        vec![a.clone(), b.clone(), c.clone()],
+    )?;
+    let ab = ["quarkres", "b"];
+    let bc = ["b", "c"];
+    let ac = ["quarkres", "c"];
+    let (first, simultaneous) = tokio::try_join!(
+        service.prepare_search(selecting(&ab)),
+        service.prepare_search(selecting(&["b", "quarkres"])),
+    )?;
+    let group = first.combination.as_ref().expect("initial combination");
+    assert!(Arc::ptr_eq(
+        group,
+        simultaneous
+            .combination
+            .as_ref()
+            .expect("shared completion"),
+    ));
+    let mut repeat = selecting(&["B", "imjiaozi", "b", "missing"]);
+    repeat.kw = " MOVIE ".into();
+    repeat.ext.insert("title_en".into(), "Ignored".into());
+    repeat.res = "all".into();
+    repeat.tags = true;
+    repeat.cloud_types.push("baidu".into());
+    let hit = service.prepare_search(repeat).await?;
+    assert!(Arc::ptr_eq(
+        group,
+        hit.combination.as_ref().expect("same combination"),
+    ));
+    let filtered = service.render_search(hit).await;
+    assert_eq!(filtered.sources["plugin"].state, "cached");
+    assert_eq!(filtered.results.len(), 2);
+    assert!(filtered.tags_version.is_some());
+    assert!(filtered.merged_by_type.is_empty());
+    let valid = service
+        .search(SearchRequest {
+            validity: pansou_core::ValidityMode::Valid,
+            ..selecting(&ab)
+        })
+        .await?;
+    assert_eq!(valid.total, 0);
+
+    let second = service.prepare_search(selecting(&bc)).await?;
+    let unrelated = service.prepare_search(selecting(&ac)).await?;
+    let refreshed = service
+        .search(SearchRequest {
+            refresh: true,
+            ..selecting(&["b"])
+        })
+        .await?;
+    assert_eq!(refreshed.merged_by_type["quark"][0].url, "b-1");
+    for (names, old) in [(ab, first), (bc, second)] {
+        let updated = service.search(selecting(&names)).await?;
+        assert_eq!(updated.total, 2);
+        assert_eq!(
+            updated.sources["plugin"].generation,
+            refreshed.sources["plugin"].generation
+        );
+        assert!(
+            updated.merged_by_type["quark"]
+                .iter()
+                .any(|link| link.url == "b-1")
+        );
+        // An outstanding response can still render the previous immutable view.
+        assert!(
+            old.render().merged_by_type["quark"]
+                .iter()
+                .any(|link| link.url == "b-0")
+        );
+    }
+    let same = service.prepare_search(selecting(&ac)).await?;
+    assert!(Arc::ptr_eq(
+        unrelated.combination.as_ref().expect("unrelated group"),
+        same.combination.as_ref().expect("still current"),
+    ));
+    assert_eq!(a.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(b.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(c.calls.load(Ordering::SeqCst), 1);
+    let stats = &service.resources()["plugin_combinations"];
+    assert_eq!(stats["hits"], 3);
+    assert_eq!(stats["misses"], 6);
+    service.shutdown().await
+}
+
+#[tokio::test]
+async fn public_combination_tracks_each_requests_telegram_and_session() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let service = Service::with_plugins(
+        Config {
+            cache: Some(dir.path().into()),
+            plugin_backfill: false,
+            ..config()
+        },
+        vec![
+            Arc::new(ScriptedSource::new("a")),
+            Arc::new(ScriptedSource::new("b")),
+        ],
+    )?;
+    assert_eq!(service.search(query()).await?.total, 2);
+    let channels = vec!["feed".to_owned()];
+    let snapshot = Snapshot {
+        generation: service.store.next_generation(),
+        expires_at: Store::expiry(service.config.ttl),
+        records: vec![Record {
+            channel: "feed".into(),
+            title: "movie".into(),
+            links: vec![Link {
+                kind: "quark".into(),
+                url: "telegram".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    service
+        .store
+        .put(tg_cache_key("movie", &channels)?, Arc::new(snapshot))
+        .await?;
+    for id in [1, 2] {
+        let account = Arc::new(ScriptedSource {
+            scope: Some([id; 16]),
+            calls: AtomicUsize::new(usize::from(id)),
+            ..ScriptedSource::new("account")
+        });
+        let req = SearchRequest {
+            src: "all".into(),
+            channels: channels.clone(),
+            ..query()
+        };
+        let view = service
+            .prepare_search_with_session(req, Some(account))
+            .await?;
+        let response = view.render();
+        assert_eq!(response.sources["plugin"].state, "cached");
+        assert_eq!(response.sources["account"].state, "succeeded");
+        assert_eq!(response.total, 4);
+        let links = &response.merged_by_type["quark"];
+        assert!(links.iter().any(|link| link.url == "telegram"));
+        assert!(links.iter().any(|link| link.url == format!("account-{id}")));
+    }
+    let public = service.search(query()).await?;
+    assert_eq!(public.total, 2);
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 3);
+    service.shutdown().await
+}
+
+#[tokio::test]
 async fn overlapping_searches_share_work_and_release_fast_plugins_independently() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let paused = |name| {
@@ -1129,6 +1286,7 @@ async fn title_en_only_requeries_plugins_with_changed_upstream_terms() -> Result
         service.search(metadata).await?.sources["plugin"].state,
         "cached"
     );
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 1);
     service.shutdown().await?;
 
     let service = Service::with_plugins(config, plugins())?;
@@ -1140,6 +1298,10 @@ async fn title_en_only_requeries_plugins_with_changed_upstream_terms() -> Result
         service.search(direct).await?.sources["plugin"].state,
         "cached"
     );
+    let mut same_terms = translated("Alien");
+    same_terms.plugins = vec!["nyaa".into(), "thepiratebay".into()];
+    assert_eq!(service.search(same_terms).await?.total, 2);
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 1);
     assert_eq!(service.search(translated("Alien")).await?.total, 4);
     assert_eq!(calls(), [1, 2, 2, 2]);
     let alias = SearchRequest {
@@ -1358,6 +1520,7 @@ async fn partial_snapshot_is_stable_across_restart_and_concurrent_reads_until_re
     assert_eq!(a.calls.load(Ordering::SeqCst), 1);
     assert_eq!(b.calls.load(Ordering::SeqCst), 1);
     assert_eq!(service.resources()["active_batches"], 0);
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 0);
     b.resume.notify_one();
     let refreshed = service
         .search(SearchRequest {
@@ -1369,6 +1532,7 @@ async fn partial_snapshot_is_stable_across_restart_and_concurrent_reads_until_re
     assert!(refreshed.sources["plugin"].generation > partial.generation);
     let cached = service.search(query()).await?;
     assert_eq!(cached.total, 2);
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 1);
     assert_eq!(
         cached.sources["plugin"].generation,
         refreshed.sources["plugin"].generation
@@ -1435,6 +1599,7 @@ async fn polling_keeps_finished_empty_plugins_until_the_slow_source_completes() 
     );
     let hit = service.search(query()).await?;
     assert_eq!(hit.sources["plugin"].state, "cached");
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 1);
     assert_eq!(empty.calls.load(Ordering::SeqCst), 1);
     assert_eq!(service.search(selecting(&["empty"])).await?.total, 0);
     assert_eq!(empty.calls.load(Ordering::SeqCst), 2);
@@ -1500,6 +1665,7 @@ async fn merging_individually_warmed_plugins_respects_the_batch_limit() -> Resul
         assert_eq!(result.total, 1);
         assert_eq!(result.merged_by_type["quark"][0].source, "plugin:b");
     }
+    assert_eq!(service.resources()["plugin_combinations"]["hits"], 0);
     assert_eq!(service.search(request(&["a"])).await?.total, 1);
     assert_eq!(a.calls.load(Ordering::SeqCst), 1);
     assert_eq!(b.calls.load(Ordering::SeqCst), 1);
