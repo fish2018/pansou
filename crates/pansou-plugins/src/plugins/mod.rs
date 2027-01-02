@@ -420,12 +420,7 @@ fn screened_sources_register_once_and_retired_names_are_ignored() -> Result<(), 
     ];
     let accounts: Vec<_> = ACCOUNT_PLUGINS.iter().map(|plugin| plugin.name).collect();
     assert_eq!(accounts, ["gying", "qqpd", "weibo", "woniu"]);
-    let optional = ["imjiaozi", "xkykmovie"];
-    let mut defaults: Vec<_> = active
-        .into_iter()
-        .filter(|name| !optional.contains(name))
-        .chain(accounts)
-        .collect();
+    let mut defaults: Vec<_> = active.into_iter().chain(accounts).collect();
     defaults.sort_unstable();
     assert_eq!(defaults.join(","), pansou_core::DEFAULT_PLUGINS);
 

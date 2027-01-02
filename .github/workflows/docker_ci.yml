@@ -64,20 +64,24 @@ jobs:
           with open(sys.argv[1]) as response:
               health = json.load(response)
           assert health["status"] == "ok"
+          plugins = set(health["plugins"])
+          assert health["plugin_count"] == len(plugins) == 52
+          assert {"imjiaozi", "quarkres", "xkykmovie"} <= plugins
           resources = health["resources"]
           workers = resources["tokio_worker_threads"]
           assert 1 <= workers <= 16
           budget = resources["budget"]
-          assert budget["target_bytes"] == 1024 ** 3
-          assert budget["max_batches"] == (1024 - 16 - 2 * workers - 128) // 32
+          target_mib = 1152
+          assert budget["target_bytes"] == target_mib * 1024 ** 2
+          assert budget["max_batches"] == (target_mib - 16 - 2 * workers - target_mib // 8) // 32
           assert budget["idle_per_host"] == resources["outbound_per_host"] == 12
           assert resources["http"]["max_connections"] == 16384
           assert resources["http"]["listen_backlog"] == 8192
           assert resources["http"]["idle_timeout_seconds"] == 60
-          assert resources["source_concurrency"] == min(health["channels_count"] + health["plugin_count"] + 10, 256)
-          assert resources["outbound_limit"] == 128
-          assert resources["admission_max_waiters"] == 64
-          assert resources["admission_wait_ms"] == 100
+          assert resources["source_concurrency"] == 256
+          assert resources["outbound_limit"] == 160
+          assert resources["admission_max_waiters"] == 128
+          assert resources["admission_wait_ms"] == 150
           PY
 
       - name: 登录 GHCR

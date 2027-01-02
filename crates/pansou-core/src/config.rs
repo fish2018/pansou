@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf, time::Duration};
 
 // An explicit empty ENABLED_PLUGINS still means no plugins.
-pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xuexizhinan,yunso,yunsou,zxzj";
+pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,imjiaozi,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xkykmovie,xuexizhinan,yunso,yunsou,zxzj";
 
 #[derive(Clone)]
 pub struct Config {
