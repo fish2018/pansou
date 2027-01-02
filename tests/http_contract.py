@@ -37,6 +37,7 @@ def server(executable, overrides):
             "RUST_LOG": "error",
             **overrides,
         }
+        env = {key: value for key, value in env.items() if value is not None}
         with tempfile.TemporaryFile() as log:
             process = subprocess.Popen([executable], cwd=directory, env=env, stdout=log, stderr=log)
             try:
@@ -186,7 +187,7 @@ def inbound_cases(go, rust):
 
 def health_cases(go, rust):
     cases = [
-        ("defaults", {}, (False, True, ["tgsearchers7"], ["kkv"]), None),
+        ("unset plugin list", {"ENABLED_PLUGINS": None}, (False, True, ["tgsearchers7"], []), None),
         ("empty settings", {"CHANNELS": "", "ASYNC_PLUGIN_ENABLED": "", "AUTH_ENABLED": ""},
          (False, True, ["tgsearchers7"], ["kkv"]), None),
         ("csv channels", {"CHANNELS": " x, , y "}, (False, True, [" x", " ", " y "], ["kkv"]),

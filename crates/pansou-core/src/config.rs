@@ -1,8 +1,5 @@
 use std::{env, path::PathBuf, time::Duration};
 
-// An explicit empty ENABLED_PLUGINS still means no plugins.
-pub const DEFAULT_PLUGINS: &str = "5266ys,btbtlb,buerchen,clmao,clxiong,cyg,diduan,duanjuw,duoduo,dygang,dyyj,dyyjpro,erxiaopan,feikuai,gying,haitunsou,hdmoli,hjzhencai,huban,ikantv,jutoushe,kkv,labi,leso,lou1,meitizy,melost,muou,nyaa,ouge,qqpd,quark4k,quarkres,quarksoo,quarktv,sousou,susu,thepiratebay,u3c3,wanou,weibo,woniu,xb6v,xiaoban,xiaoyu,xiaozhang,xkykmovie,xuexizhinan,yunso,yunsou,zxzj";
-
 #[derive(Clone)]
 pub struct Config {
     pub port: u16,
@@ -93,9 +90,7 @@ impl Config {
         if channels.is_empty() {
             channels.push("tgsearchers7".into());
         }
-        let mut plugins = csv(env::var("ENABLED_PLUGINS")
-            .as_deref()
-            .unwrap_or(DEFAULT_PLUGINS));
+        let mut plugins = csv(&env::var("ENABLED_PLUGINS").unwrap_or_default());
         normalize_plugin_aliases(&mut plugins);
         let plugins_enabled = enabled("ASYNC_PLUGIN_ENABLED");
         let plugin_count = if plugins_enabled { plugins.len() } else { 0 };

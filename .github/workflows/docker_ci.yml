@@ -60,12 +60,15 @@ jobs:
           '
           curl -fsS --max-time 5 http://127.0.0.1:18888/api/health > "$RUNNER_TEMP/health.json"
           python3 - "$RUNNER_TEMP/health.json" <<'PY'
-          import json, sys
+          import json, subprocess, sys
           with open(sys.argv[1]) as response:
               health = json.load(response)
           assert health["status"] == "ok"
           plugins = set(health["plugins"])
           assert health["plugin_count"] == len(plugins) == 51
+          image, = json.loads(subprocess.check_output(["docker", "image", "inspect", "pansou:smoke"]))
+          image_env = dict(item.split("=", 1) for item in image["Config"]["Env"])
+          assert sorted(image_env["ENABLED_PLUGINS"].split(",")) == sorted(plugins)
           assert {"quarkres", "xkykmovie"} <= plugins
           assert "imjiaozi" not in plugins
           resources = health["resources"]
