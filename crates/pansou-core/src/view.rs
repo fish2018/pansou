@@ -33,7 +33,7 @@ fn timestamp(value: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(value, &Rfc3339).ok()
 }
 
-fn freshness(age: Duration) -> (i32, Option<Duration>) {
+fn freshness(age: Duration) -> i32 {
     for (days, points) in [
         (1, 500),
         (3, 400),
@@ -43,10 +43,10 @@ fn freshness(age: Duration) -> (i32, Option<Duration>) {
         (365, 50),
     ] {
         if age <= Duration::days(days) {
-            return (points, Some(Duration::days(days)));
+            return points;
         }
     }
-    (20, None)
+    20
 }
 
 struct Ranked<'a> {
@@ -54,7 +54,6 @@ struct Ranked<'a> {
     policy: PluginPolicy,
     date: Option<OffsetDateTime>,
     score: i32,
-    deadline: Option<OffsetDateTime>,
     include: bool,
 }
 
@@ -93,10 +92,7 @@ impl<'a> Ranked<'a> {
             0
         };
         let date = timestamp(&row.datetime);
-        let (points, deadline) = date.map_or((0, None), |date| {
-            let (points, interval) = freshness(now - date);
-            (points, interval.and_then(|span| date.checked_add(span)))
-        });
+        let points = date.map_or(0, |date| freshness(now - date));
         let score = priority + bonus + points;
         let include = date.is_some() || bonus > 0 || policy.priority <= 2;
         Self {
@@ -104,7 +100,6 @@ impl<'a> Ranked<'a> {
             policy,
             date,
             score,
-            deadline,
             include,
         }
     }
@@ -311,11 +306,7 @@ fn merged_links(
         };
         if let Some(note) = note {
             output.entry(kind).or_default().push(MergedLink {
-                kind: if req.validity.is_some() {
-                    item.link.kind.clone()
-                } else {
-                    String::new()
-                },
+                kind: item.link.kind.clone(),
                 url: item.link.url.clone(),
                 password: item.link.password.clone(),
                 note: note.to_owned(),
@@ -385,11 +376,6 @@ fn render<'a>(
             .then_with(|| a.row.channel.cmp(&b.row.channel))
     });
     let mut response = SearchResponse {
-        ranking_deadline: ranked
-            .iter()
-            .filter_map(|row| row.deadline)
-            .min()
-            .map(Into::into),
         snapshot_revision: sources.values().map(|s| s.revision).sum(),
         pending_sources: sources.values().map(|s| s.pending).sum(),
         tags_version: (req.tags
@@ -631,7 +617,7 @@ mod tests {
             (365, 50),
             (366, 20),
         ] {
-            assert_eq!(freshness(Duration::days(days)).0, score);
+            assert_eq!(freshness(Duration::days(days)), score);
         }
     }
 

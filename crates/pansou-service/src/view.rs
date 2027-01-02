@@ -1,11 +1,6 @@
 use crate::{Progress, Service, Source};
-use pansou_cache::Snapshot;
-use pansou_core::{PluginPolicy, SearchRequest, SearchResponse, snapshot_view};
-use std::{
-    collections::BTreeMap,
-    hash::{Hash, Hasher},
-    sync::{Arc, Weak},
-};
+use pansou_core::{PluginPolicy, SearchRequest, SearchResponse, ValidityMode, snapshot_view};
+use std::collections::BTreeMap;
 
 pub struct SearchView {
     pub(super) req: SearchRequest,
@@ -15,66 +10,7 @@ pub struct SearchView {
     pub(super) supplements: Vec<(String, Progress)>,
 }
 
-// A weak reference keeps the allocation identity unique, without retaining
-// records after L1 eviction. Reloads and refreshes publish new snapshots.
-struct SnapshotId(Weak<Snapshot>);
-impl PartialEq for SnapshotId {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.ptr_eq(&other.0)
-    }
-}
-impl Eq for SnapshotId {}
-impl Hash for SnapshotId {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.as_ptr().hash(state);
-    }
-}
-
-#[derive(PartialEq, Eq, Hash)]
-pub struct ViewKey {
-    keyword: String,
-    tags: bool,
-    tg: Option<SnapshotId>,
-    plugin: Option<SnapshotId>,
-}
-
-impl ViewKey {
-    pub fn wants_tags(&self) -> bool {
-        self.tags
-    }
-}
-
 impl SearchView {
-    // Cache the two unfiltered merged representations separately.
-    // This lookup follows subscription, so expiry and backfill still run.
-    pub fn cache_key(&self) -> Option<ViewKey> {
-        let req = &self.req;
-        if req.validity.is_some()
-            || req.refresh
-            || !self.supplements.is_empty()
-            || req.kw.len() > 256
-            || !req.cloud_types.is_empty()
-            || !req.filter.include.is_empty()
-            || !req.filter.exclude.is_empty()
-            || !matches!(req.res.as_str(), "" | "merge" | "merged_by_type")
-            || (self.tg.is_none() && self.plugin_progress.is_none())
-            || self
-                .tg
-                .iter()
-                .chain(&self.plugin_progress)
-                .any(|p| !p.cache_hit)
-        {
-            return None;
-        }
-        let identity = |p: &Progress| SnapshotId(Arc::downgrade(&p.snapshot));
-        Some(ViewKey {
-            keyword: req.kw.clone(),
-            tags: req.tags,
-            tg: self.tg.as_ref().map(identity),
-            plugin: self.plugin_progress.as_ref().map(identity),
-        })
-    }
-
     pub fn render(self) -> SearchResponse {
         let Self {
             req,
@@ -123,7 +59,6 @@ impl Service {
         let mode = view.req.validity;
         let count_records = matches!(view.req.res.as_str(), "results" | "all");
         let mut response = view.render();
-        let Some(mode) = mode else { return response };
         let mut lookup = self.check.status_lookup("");
         let mut remaining = 1 << 20;
         let mut observe = |kind: &str, source: &str, url: &str, password: &str| {
@@ -135,7 +70,7 @@ impl Service {
             Some(service.search(user, source, url, password))
         };
         for links in response.merged_by_type.values_mut() {
-            for link in &mut *links {
+            for link in links {
                 link.activity =
                     observe(&link.kind, &link.source, &link.url, &link.password).map(Box::new);
                 link.validity = Some(if let Some(a) = &link.activity {
@@ -144,33 +79,42 @@ impl Service {
                     lookup.get(&link.kind, &link.url, &link.password).await
                 });
             }
-            links.retain(|link| link.validity.is_some_and(|state| mode.keeps(state.status)));
         }
-        response.merged_by_type.retain(|_, links| !links.is_empty());
-        let mut kept_rows = Vec::with_capacity(response.results.len());
-        for mut row in std::mem::take(&mut response.results) {
+        response.result_validity.reserve(response.results.len());
+        for row in &response.results {
             let mut states = Vec::with_capacity(row.links.len());
-            let mut kept_links = Vec::with_capacity(row.links.len());
             let source = row.source();
-            for link in row.links {
+            for link in &row.links {
                 let state = if let Some(a) = observe(&link.kind, &source, &link.url, &link.password)
                 {
                     crate::magnet::validity(&a)
                 } else {
                     lookup.get(&link.kind, &link.url, &link.password).await
                 };
-                if mode.keeps(state.status) {
-                    states.push(state);
-                    kept_links.push(link);
-                }
+                states.push(state);
             }
-            if !kept_links.is_empty() {
-                row.links = kept_links;
-                kept_rows.push(row);
-                response.result_validity.push(states);
-            }
+            response.result_validity.push(states);
         }
-        response.results = kept_rows;
+        if matches!(mode, ValidityMode::All) {
+            return response;
+        }
+        response.merged_by_type.retain(|_, links| {
+            links.retain(|link| link.validity.is_some_and(|state| mode.keeps(state.status)));
+            !links.is_empty()
+        });
+        // ResultLinks serializes each link with the status at the same index.
+        for (row, states) in response
+            .results
+            .iter_mut()
+            .zip(&mut response.result_validity)
+        {
+            let mut by_link = states.iter();
+            row.links
+                .retain(|_| by_link.next().is_some_and(|state| mode.keeps(state.status)));
+            states.retain(|state| mode.keeps(state.status));
+        }
+        response.results.retain(|row| !row.links.is_empty());
+        response.result_validity.retain(|states| !states.is_empty());
         response.total = if count_records {
             response.results.len()
         } else {

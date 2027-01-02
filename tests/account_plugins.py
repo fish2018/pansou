@@ -217,7 +217,7 @@ def run_server(command, settings, accounts, seen, errors):
                 assert code == 200 and state == {"plugin": plugin, "state": "configured"}
             assert call("POST", "/api/search", query)[0] == 401 and not seen
             code, headers, body = call("POST", "/api/search", query, token)
-            assert code == 200 and headers.get("cache-control") == "no-store"
+            assert code == 200 and headers.get("cache-control") == "private, no-store"
             rows = {row["unique_id"]: row for row in body["data"]["results"]}
             assert {id: {link["password"] for link in row["links"]} for id, row in rows.items()} == {
                 "qqpd-pd97631607-0": {"qq12"}, "weibo-123-9223372036854775809": {"wb12"},
@@ -235,7 +235,7 @@ def run_server(command, settings, accounts, seen, errors):
             code, _, health = call("GET", "/api/health")
             assert code == 200 and health["resources"]["cache"]["redb_logical_bytes"] == 0
             code, headers, _ = call("POST", "/api/search", {**query, "kw": "expired", "plugins": ["weibo"]}, token)
-            assert code == 503 and headers.get("cache-control") == "no-store"
+            assert code == 503 and headers.get("cache-control") == "private, no-store"
             assert not errors, errors
         except BaseException:
             log.seek(0)

@@ -5,7 +5,7 @@ use crate::common::{
 };
 use async_trait::async_trait;
 use dom_query::{Document, Selection};
-use pansou_core::{Link, Record};
+use pansou_core::{Link, Record, title_en};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
@@ -94,12 +94,7 @@ fn listing(doc: &Document, term: &str) -> Result<Vec<Record>, PluginError> {
 }
 
 async fn run(ctx: &SearchContext, base: &Url, keyword: &str) -> Result<(), PluginError> {
-    let keyword = ctx
-        .ext
-        .get("title_en")
-        .and_then(|s| s.as_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or(keyword);
+    let keyword = title_en(&ctx.ext).unwrap_or(keyword);
     let mut url = base.clone();
     url.query_pairs_mut()
         .append_pair("f", "0")
@@ -206,7 +201,7 @@ mod tests {
         let base = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
         let server = tokio::spawn(async move { axum::serve(listener, app).await });
         let (mut ctx, mut messages) = crate::common::test_context("nyaa")?;
-        Arc::make_mut(&mut ctx.ext).insert("title_en".into(), "A & B".into());
+        Arc::make_mut(&mut ctx.ext).insert("title_en".into(), "  A & B  ".into());
         run(&ctx, &base, "另一个").await?;
         crate::common::compare_fixture(messages.try_recv()?.1, fixture["results"].clone())?;
         assert_eq!(ctx.http.limits().started_attempts(), 1);

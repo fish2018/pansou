@@ -19,7 +19,6 @@ http-body = "1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 jsonwebtoken.workspace = true
-moka = { version = "0.12", features = ["future"] }
 subtle = "2.6"
 pansou-core = { path = "../pansou-core" }
 pansou-net = { path = "../pansou-net" }

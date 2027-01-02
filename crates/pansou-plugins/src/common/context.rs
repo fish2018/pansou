@@ -160,6 +160,15 @@ impl SearchContext {
         self.media_tags.as_ref()?.lock().ok()
     }
 
+    pub fn reserve_bytes(&self, bytes: usize) -> Result<(), PluginError> {
+        self.remaining_bytes
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |remaining| {
+                remaining.checked_sub(bytes)
+            })
+            .map(|_| ())
+            .map_err(|_| PluginError::Budget)
+    }
+
     pub async fn publish(&self, mut rows: Vec<Record>) -> Result<(), PluginError> {
         let slot = tokio::select! {
             biased;
@@ -172,11 +181,7 @@ impl SearchContext {
             row.fill_plugin_datetime(&self.batch_data.searched_at);
             bytes += row.payload_bytes();
         }
-        self.remaining_bytes
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |remaining| {
-                remaining.checked_sub(bytes)
-            })
-            .map_err(|_| PluginError::Budget)?;
+        self.reserve_bytes(bytes)?;
         if self.media_tags.is_some()
             && let Some(mut budget) = self.tag_budget()
         {

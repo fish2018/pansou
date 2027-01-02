@@ -246,8 +246,7 @@ pub fn builtin_accounts(
 pub fn builtin_plugins(config: &mut Config) -> Result<Vec<Arc<dyn AsyncPlugin>>, url::ParseError> {
     // A service can be rebuilt from its effective config. Re-plan from the
     // original L1 allowance even if the set of enabled catalogs changed.
-    config.budget.l1_bytes += std::mem::take(&mut config.budget.detail_cache_bytes)
-        + std::mem::take(&mut config.budget.view_cache_bytes);
+    config.budget.l1_bytes += std::mem::take(&mut config.budget.detail_cache_bytes);
     let mut plugins: Vec<Arc<dyn AsyncPlugin>> = Vec::new();
     let enabled = |name: &str| {
         config.plugins_enabled && config.plugins.iter().any(|s| s.eq_ignore_ascii_case(name))

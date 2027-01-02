@@ -1,6 +1,6 @@
 use crate::common::{AsyncPlugin, PluginError, SearchContext, ZERO_TIME, feed};
 use async_trait::async_trait;
-use pansou_core::{Link, MediaTagBudget, Record};
+use pansou_core::{Link, MediaTagBudget, Record, title_en};
 use pansou_net::JsonHeaders;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -172,12 +172,7 @@ impl IkanTv {
         url.query_pairs_mut()
             .append_pair("kw", keyword)
             .append_pair("limit", "50");
-        if let Some(title) = ctx
-            .ext
-            .get("title_en")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-        {
+        if let Some(title) = title_en(&ctx.ext) {
             url.query_pairs_mut().append_pair("title_en", title);
         }
         let headers = JsonHeaders {

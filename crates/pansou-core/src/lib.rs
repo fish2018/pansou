@@ -20,6 +20,14 @@ use std::collections::{BTreeMap, HashMap};
 
 pub type Ext = Map<String, Value>;
 
+/// Use the same optional search term for the source key and the upstream query.
+pub fn title_en(ext: &Ext) -> Option<&str> {
+    ext.get("title_en")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+}
+
 pub fn null_default<'de, D: serde::Deserializer<'de>, T: Deserialize<'de> + Default>(
     deserializer: D,
 ) -> Result<T, D::Error> {
@@ -33,9 +41,10 @@ fn request_concurrency<'de, D: serde::Deserializer<'de>>(
     Ok(usize::try_from(value).unwrap_or_default())
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ValidityMode {
+    #[default]
     All,
     ValidOrUnknown,
     Valid,
@@ -85,8 +94,7 @@ pub struct SearchRequest {
     pub src: String,
     #[serde(deserialize_with = "null_default")]
     pub res: String,
-    #[serde(deserialize_with = "deserialize_validity")]
-    pub validity: Option<ValidityMode>,
+    pub validity: ValidityMode,
     pub tags: bool,
     #[serde(deserialize_with = "null_default")]
     pub ext: Ext,
@@ -94,12 +102,6 @@ pub struct SearchRequest {
     pub filter: Filter,
     #[serde(deserialize_with = "null_default")]
     pub cloud_types: Vec<String>,
-}
-
-fn deserialize_validity<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<ValidityMode>, D::Error> {
-    ValidityMode::deserialize(deserializer).map(Some)
 }
 
 #[derive(Default, Deserialize)]
@@ -193,15 +195,19 @@ pub fn cache_key_with_scopes<'a>(
         .collect();
     names.sort_unstable();
     names.dedup();
+    // Only query inputs used by this batch split flights and snapshots. Keep
+    // the v2 representation ({} for default plugin searches, null for TG).
     let shaping = (source == "plugin").then(|| {
-        ext.iter()
-            .filter(|(k, _)| {
-                !matches!(
-                    k.as_str(),
-                    "refresh" | "_ctx" | "_depth" | "_main_cache_key"
-                )
+        let mut query = BTreeMap::new();
+        if let Some(title) = title_en(ext)
+            && names.iter().any(|source| {
+                let (Source::Public(name, _) | Source::Scoped(name, _, _)) = source;
+                matches!(*name, "ikantv" | "nyaa" | "thepiratebay")
             })
-            .collect::<BTreeMap<_, _>>()
+        {
+            query.insert("title_en", title);
+        }
+        query
     });
     let inputs = (
         "v2",
@@ -544,7 +550,6 @@ impl Serialize for ResultRows<'_> {
 
 #[derive(Default)]
 pub struct SearchResponse {
-    pub ranking_deadline: Option<std::time::SystemTime>,
     pub total: usize,
     pub results: Vec<Record>,
     pub result_validity: Vec<Vec<LinkValidity>>,

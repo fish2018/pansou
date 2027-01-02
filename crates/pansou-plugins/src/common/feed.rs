@@ -152,7 +152,7 @@ mod tests {
             );
             let server = tokio::spawn(async move { axum::serve(listener, app).await });
             let (mut ctx, mut messages) = test_context(name)?;
-            Arc::make_mut(&mut ctx.ext).insert("title_en".into(), json!("A & B"));
+            Arc::make_mut(&mut ctx.ext).insert("title_en".into(), json!("  A & B  "));
             let run = || async {
                 match name {
                     "ikantv" => IkanTv::run(&ctx, "Cat 狗", &endpoint).await,

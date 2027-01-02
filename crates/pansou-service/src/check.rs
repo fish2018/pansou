@@ -3098,10 +3098,6 @@ mod protocol_tests {
         let fourth = crate::Service::with_plugins(effective.clone(), vec![])?;
         assert!(fourth.resources()["check_disk"].is_null());
         assert_eq!(fourth.config.budget.l1_bytes, effective.budget.l1_bytes);
-        assert_eq!(
-            fourth.config.budget.view_cache_bytes,
-            effective.budget.view_cache_bytes
-        );
         for hit in [false, true] {
             let mut unsupported = uc_batch(1);
             unsupported.items[0].disk_type = "unknown".into();
@@ -3384,17 +3380,20 @@ mod protocol_tests {
             }],
             ..Default::default()
         };
+        let invalid_row = row("invalid", "2026-12-27T12:00:00Z", "baidu", invalid);
+        let mut winner = row("winner", "2026-12-27T12:00:00Z", "quark", valid);
+        winner.links.insert(0, invalid_row.links[0].clone());
         let snapshot = Arc::new(pansou_cache::Snapshot {
             records: vec![
                 row("first", "2026-12-27T12:00:00Z", "other", valid),
-                row("winner", "2026-12-27T12:00:00Z", "quark", valid),
-                row("invalid", "2026-12-27T12:00:00Z", "baidu", invalid),
+                winner,
+                invalid_row,
                 row("unknown", "2026-12-27T12:00:00Z", "aliyun", unknown),
             ],
             ..Default::default()
         });
         for (mode, records, links) in [
-            (ValidityMode::All, 4, 3),
+            (ValidityMode::default(), 4, 3),
             (ValidityMode::ValidOrUnknown, 3, 2),
             (ValidityMode::Valid, 1, 1),
         ] {
@@ -3404,7 +3403,7 @@ mod protocol_tests {
                         req: SearchRequest {
                             kw: "demo".into(),
                             res: res.into(),
-                            validity: Some(mode),
+                            validity: mode,
                             ..Default::default()
                         },
                         plugins: vec![],
@@ -3414,6 +3413,7 @@ mod protocol_tests {
                     })
                     .await;
                 assert_eq!(response.total, total, "{res}");
+                let keep_invalid = matches!(mode, ValidityMode::All);
                 if res != "results" {
                     assert_eq!(response.merged_by_type["other"][0].kind, "quark");
                     assert_eq!(
@@ -3422,18 +3422,22 @@ mod protocol_tests {
                             .map(|validity| validity.status),
                         Some(LinkStatus::Valid)
                     );
-                    assert_eq!(
-                        response.merged_by_type.contains_key("baidu"),
-                        matches!(mode, ValidityMode::All)
-                    );
+                    assert_eq!(response.merged_by_type.contains_key("baidu"), keep_invalid);
                 }
+                assert_eq!(response.results.len(), response.result_validity.len());
                 for (row, states) in response.results.iter().zip(&response.result_validity) {
-                    let status = match row.unique_id.as_str() {
-                        "winner" => LinkStatus::Valid,
-                        "invalid" => LinkStatus::Invalid,
-                        _ => LinkStatus::Unknown,
-                    };
-                    assert_eq!(states[0].status, status);
+                    assert_eq!(row.links.len(), states.len());
+                    if row.unique_id == "winner" {
+                        assert_eq!(states.len(), if keep_invalid { 2 } else { 1 });
+                    }
+                    for (link, state) in row.links.iter().zip(states) {
+                        let status = match link.kind.as_str() {
+                            "quark" => LinkStatus::Valid,
+                            "baidu" => LinkStatus::Invalid,
+                            _ => LinkStatus::Unknown,
+                        };
+                        assert_eq!(state.status, status);
+                    }
                 }
             }
         }

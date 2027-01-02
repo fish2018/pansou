@@ -7,7 +7,7 @@ use pansou_net::{Http, ProxyConfig};
 use pansou_plugins::{AsyncPlugin, BatchData, SearchContext, Telegram, builtin_plugins};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex as StdMutex, RwLock},
+    sync::{Arc, Mutex as StdMutex, RwLock, atomic::AtomicUsize},
     time::Duration,
 };
 use tokio::{
@@ -33,7 +33,7 @@ pub use check::{
 pub use liveness::Report as LivenessReport;
 pub use reachability::TgHealth;
 use reachability::{Gate, PROBE_BUDGET};
-pub use view::{SearchView, ViewKey};
+pub use view::SearchView;
 
 #[cfg(test)]
 mod tests;
@@ -184,6 +184,29 @@ enum SearchCache {
     Supplement { reuse_empty: bool },
 }
 
+struct SnapshotReservation {
+    _slot: OwnedSemaphorePermit,
+    remaining_bytes: Arc<AtomicUsize>,
+}
+
+// Only new batches started by this request can share its snapshot space.
+// Subscribing to another request's flight never grants capacity.
+struct SearchAdmission {
+    start: Instant,
+    wait_for_completion: bool,
+    reservation: Mutex<Option<Arc<SnapshotReservation>>>,
+}
+
+impl SearchAdmission {
+    fn new(wait_for_completion: bool) -> Self {
+        Self {
+            start: Instant::now(),
+            wait_for_completion,
+            reservation: Mutex::new(None),
+        }
+    }
+}
+
 struct Batch {
     slot: FlightSlot,
     key: String,
@@ -236,7 +259,7 @@ impl Service {
     }
 
     pub fn with_plugins_and_proxy(
-        mut config: Config,
+        config: Config,
         plugins: Vec<Source>,
         proxy: ProxyConfig,
     ) -> Result<Arc<Self>> {
@@ -254,11 +277,6 @@ impl Service {
             );
         }
         let http = Arc::new(Http::with_proxy(config.outbound, &config.budget, proxy)?);
-        config.budget.l1_bytes += std::mem::take(&mut config.budget.view_cache_bytes);
-        if config.cache.is_some() {
-            config.budget.view_cache_bytes = (config.budget.l1_bytes / 8).min(8 << 20);
-            config.budget.l1_bytes -= config.budget.view_cache_bytes;
-        }
         let (store, disk) = Store::open_with_checks(&config)?;
         let mut check = CheckService::with_limits(
             http.limits().clone(),
@@ -408,7 +426,7 @@ impl Service {
         sessions: &[Source],
         wait_for_completion: bool,
     ) -> Result<SearchView> {
-        let start = Instant::now();
+        let admission = SearchAdmission::new(wait_for_completion);
         let channels: &[String] = if req.src == "plugin" {
             &[]
         } else if req.channels.is_empty() {
@@ -446,17 +464,18 @@ impl Service {
                 .cloned()
                 .collect()
         };
-        // Only sessions supplied by the caller are private. A registered source may
-        // also have a cache scope and still reuse its on-disk snapshot after restart.
+        // Only caller-supplied sessions are private. Keep them out of the shared
+        // plugin key and snapshot, even when a registered source also has a scope.
         let is_session = |p: &Source| sessions.iter().any(|session| Arc::ptr_eq(p, session));
         let mut independent = Vec::new();
         let mut batch_plugins = plugins.as_slice();
         let combined;
-        if plugins.len() > 1 && sessions.iter().any(|p| p.independent_session_batch()) {
-            (independent, combined) = plugins
-                .iter()
-                .cloned()
-                .partition::<Vec<_>, _>(|p| p.independent_session_batch() && is_session(p));
+        if plugins.len() > 1 && !sessions.is_empty() {
+            let has_public = plugins.iter().any(|p| !is_session(p));
+            // Account-only searches still report their main batch as "plugin".
+            (independent, combined) = plugins.iter().cloned().partition::<Vec<_>, _>(|p| {
+                is_session(p) && (has_public || p.independent_session_batch())
+            });
             batch_plugins = &combined;
         }
         let plugin_cache = if batch_plugins.iter().any(is_session) {
@@ -469,7 +488,7 @@ impl Service {
                 "tg",
                 channels.iter().map(|name| (name.as_str(), "1", None)),
                 &req,
-                (start, false),
+                &admission,
                 SearchCache::Shared,
                 || {
                     let mut names = channels.to_vec();
@@ -492,7 +511,7 @@ impl Service {
                     (plugin.name(), plugin.cache_version(), plugin.cache_scope())
                 }),
                 &req,
-                (start, wait_for_completion),
+                &admission,
                 plugin_cache,
                 || batch_plugins.to_vec()
             )
@@ -502,40 +521,35 @@ impl Service {
             .chain(&plugin_progress)
             .any(Subscription::has_cached_records);
         let wait = req.refresh || !self.config.plugin_backfill || !reuse_empty;
-        let supplements = async {
-            if independent.is_empty() {
-                return Ok(Vec::new());
+        let mut subscriptions = Vec::with_capacity(independent.len());
+        for plugin in &independent {
+            let key = (plugin.name(), plugin.cache_version(), plugin.cache_scope());
+            if let Some(subscription) = self
+                .subscribe(
+                    "plugin",
+                    std::iter::once(key),
+                    &req,
+                    &admission,
+                    SearchCache::Supplement { reuse_empty },
+                    || vec![plugin.clone()],
+                )
+                .await?
+            {
+                subscriptions.push((plugin.name().to_owned(), subscription));
             }
-            let mut subscriptions = Vec::with_capacity(independent.len());
-            for plugin in &independent {
-                let key = (plugin.name(), plugin.cache_version(), plugin.cache_scope());
-                if let Some(subscription) = self
-                    .subscribe(
-                        "plugin",
-                        std::iter::once(key),
-                        &req,
-                        (start, false),
-                        SearchCache::Supplement { reuse_empty },
-                        || vec![plugin.clone()],
-                    )
-                    .await?
-                {
-                    subscriptions.push((plugin.name().to_owned(), subscription));
-                }
-            }
-            Ok::<_, anyhow::Error>(
-                futures_util::future::join_all(subscriptions.into_iter().map(
-                    |(name, subscription)| async move { (name, subscription.read(wait).await) },
-                ))
-                .await,
-            )
-        };
+        }
+        // Only the running batches should retain the permits while we wait.
+        drop(admission);
+        let supplements = futures_util::future::join_all(
+            subscriptions
+                .into_iter()
+                .map(|(name, subscription)| async move { (name, subscription.read(wait).await) }),
+        );
         let (supplements, tg, plugin_progress) = tokio::join!(
             supplements,
             Self::read_subscription(tg, true),
             Self::read_subscription(plugin_progress, true),
         );
-        let supplements = supplements?;
         let mut active = tg
             .iter()
             .chain(&plugin_progress)
@@ -563,13 +577,14 @@ impl Service {
         kind: &str,
         names: impl ExactSizeIterator<Item = (&'a str, &'a str, Option<&'a [u8; 16]>)>,
         req: &SearchRequest,
-        (start, wait_for_completion): (Instant, bool),
+        admission: &SearchAdmission,
         cache: SearchCache,
         make_sources: impl FnOnce() -> Vec<Source>,
     ) -> Result<Option<Subscription>> {
         if names.len() == 0 {
             return Ok(None);
         }
+        let start = admission.start;
         let blocked = || kind == "tg" && self.tg_gate.closed();
         let ready_progress = |progress| Ok(Some(Subscription::Ready(progress)));
         if (req.refresh || self.config.cache.is_none()) && blocked() {
@@ -614,7 +629,7 @@ impl Service {
             }
         }
         let response_deadline = |batch_deadline: Instant| {
-            if wait_for_completion {
+            if admission.wait_for_completion {
                 start + config.plugin_timeout
             } else {
                 batch_deadline.min(request_deadline)
@@ -631,8 +646,12 @@ impl Service {
             }
             // Hold the empty key slot while waiting so ordinary requests for
             // the same key share one admission attempt.
-            let may_wait = active.is_none() && !req.refresh;
-            let permit = self.admit(start, may_wait).await;
+            // A supplementary account lookup must not queue a cached response
+            // behind cold searches when all batch slots are occupied.
+            let may_wait = active.is_none()
+                && !req.refresh
+                && !matches!(cache, SearchCache::Supplement { reuse_empty: true });
+            let permit = self.admit(admission, may_wait).await;
             ensure!(!self.cancel.token().is_cancelled(), "service stopping");
             let Some(permit) = permit else {
                 return ready_progress(Progress {
@@ -708,9 +727,7 @@ impl Service {
                     .min(batch_deadline)
                     .min(request_deadline),
                 background_deadline: start + background,
-                remaining_bytes: Arc::new(std::sync::atomic::AtomicUsize::new(
-                    config.budget.batch_bytes,
-                )),
+                remaining_bytes: permit.remaining_bytes.clone(),
                 publisher,
                 source_name: Arc::from(""),
                 media_tags: None,
@@ -736,26 +753,41 @@ impl Service {
         Ok(Some(Subscription::Running { rx, deadline }))
     }
 
-    async fn admit(&self, start: Instant, may_wait: bool) -> Option<OwnedSemaphorePermit> {
+    async fn admit(
+        &self,
+        admission: &SearchAdmission,
+        may_wait: bool,
+    ) -> Option<Arc<SnapshotReservation>> {
+        // Serialize only the admission step within a request. Prefer separate
+        // budgets, but let a sibling use the same byte limit on a full pool.
+        let mut reserved = admission.reservation.lock().await;
+        let start = admission.start;
         let wait = self.config.search_admission_wait;
         if !wait.is_zero() && start.elapsed() >= self.config.window {
             return None;
         }
-        if let Ok(permit) = self.owners.clone().try_acquire_owned() {
-            return Some(permit);
-        }
-        // Time spent behind another caller holding the same key counts too.
-        let deadline = start + wait.min(self.config.window);
-        if !may_wait || deadline <= Instant::now() {
-            return None;
-        }
-        let _slot = self.admission_waiters.try_acquire().ok()?;
-        tokio::select! {
-            biased;
-            _ = self.cancel.token().cancelled() => None,
-            _ = sleep_until(deadline) => None,
-            permit = self.owners.clone().acquire_owned() => permit.ok(),
-        }
+        let permit = if let Ok(permit) = self.owners.clone().try_acquire_owned() {
+            permit
+        } else {
+            // Time spent behind another caller holding the same key counts too.
+            let deadline = start + wait.min(self.config.window);
+            if reserved.is_some() || !may_wait || deadline <= Instant::now() {
+                return reserved.clone();
+            }
+            let _slot = self.admission_waiters.try_acquire().ok()?;
+            tokio::select! {
+                biased;
+                _ = self.cancel.token().cancelled() => return None,
+                _ = sleep_until(deadline) => return None,
+                permit = self.owners.clone().acquire_owned() => permit.ok()?,
+            }
+        };
+        let grant = Arc::new(SnapshotReservation {
+            _slot: permit,
+            remaining_bytes: Arc::new(AtomicUsize::new(self.config.budget.batch_bytes)),
+        });
+        *reserved = Some(grant.clone());
+        Some(grant)
     }
 
     fn observe_batch(
@@ -830,7 +862,7 @@ impl Service {
         outcomes: &HashMap<Arc<str>, Outcome>,
         missing: &mut Vec<String>,
     ) -> Option<u64> {
-        if !matches!(batch.cache, SearchCache::Session)
+        if matches!(batch.cache, SearchCache::Shared)
             || !matches!(
                 progress.state,
                 "failed" | "timed_out" | "partial" | "succeeded"
@@ -851,10 +883,6 @@ impl Service {
             return None;
         }
         let previous = self.store.get_l1(&batch.key).await?;
-        let mut remaining = batch
-            .context
-            .remaining_bytes
-            .load(std::sync::atomic::Ordering::Relaxed);
         let mut restored = false;
         for plugin in candidates.into_iter().filter(|p| p.session_valid()) {
             let name = plugin.name();
@@ -866,10 +894,9 @@ impl Service {
                         .is_some_and(|(id, _)| id == name)
             });
             let bytes = rows.clone().map(|row| row.payload_bytes()).sum::<usize>();
-            if bytes == 0 || bytes > remaining {
+            if bytes == 0 || batch.context.reserve_bytes(bytes).is_err() {
                 continue;
             }
-            remaining -= bytes;
             Arc::make_mut(&mut progress.snapshot)
                 .records
                 .extend(rows.cloned());

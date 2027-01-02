@@ -1324,7 +1324,7 @@ mod tests {
             req: SearchRequest {
                 kw: "demo".into(),
                 res: "all".into(),
-                validity: Some(mode),
+                validity: mode,
                 ..Default::default()
             },
             plugins: vec![],

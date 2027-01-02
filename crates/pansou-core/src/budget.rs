@@ -18,7 +18,6 @@ pub struct Budget {
     pub parser_bytes: usize,
     pub l1_bytes: usize,
     pub detail_cache_bytes: usize,
-    pub view_cache_bytes: usize,
     pub redb_bytes: usize,
     pub queue_bytes: usize,
     pub check_cache_bytes: usize,
@@ -104,7 +103,6 @@ impl Budget {
             response_bytes: share("HTTP_INFLIGHT_MIB", 96, 5),
             parser_bytes: share("HTTP_PARSER_MIB", 48, 10),
             detail_cache_bytes: 0,
-            view_cache_bytes: 0,
             l1_bytes: disk("CACHE_L1_MIB", 48),
             redb_bytes: disk("CACHE_REDB_MIB", 16),
             queue_bytes: disk("CACHE_QUEUE_MIB", 16),
@@ -159,7 +157,6 @@ mod tests {
                     + b.response_bytes
                     + b.parser_bytes
                     + b.l1_bytes
-                    + b.view_cache_bytes
                     + b.redb_bytes
                     + b.queue_bytes
                     + b.check_cache_bytes

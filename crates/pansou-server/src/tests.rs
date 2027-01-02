@@ -5,6 +5,7 @@ use axum::{
 };
 use pansou_net::ProxyConfig;
 use pansou_plugins::Aipan;
+use std::time::Duration;
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -154,7 +155,11 @@ async fn http_contract_and_single_permit() -> Result<()> {
     assert!(json["data"].get("results").is_none());
     server.abort();
     let post = |data: String| Request::post("/api/search").body(Body::from(data));
-    let response=app.clone().oneshot(post(json!({"src":"plugin","kw":"DEMO","res":"all","cloud_types":["quark"],"filter":{"include":["4k"]}}).to_string())?).await?;
+    let filtered = json!({
+        "src": "plugin", "kw": "DEMO", "res": "all", "cloud_types": ["quark"],
+        "filter": {"include": ["4k"]}, "ext": {"referer": "https://web.example"}
+    });
+    let response = app.clone().oneshot(post(filtered.to_string())?).await?;
     let json: Value = serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await?)?;
     assert_eq!(json["data"]["total"], 1);
     assert_eq!(json["data"]["sources"]["plugin"]["state"], "cached");
@@ -710,11 +715,19 @@ async fn search_get_post_views_and_cache_inputs() -> Result<()> {
     }
     for request in [
         get("&ext=%7B%22page%22:2%7D")?,
-        post(json!({"kw":"demo","ext":{"page":2,"_depth":1}}))?,
-        post(json!({"kw":"demo","refresh":true,"ext":{"page":2}}))?,
+        post(json!({"kw":"demo","ext":{"page":2,"_depth":1,"title_en":"Other"}}))?,
+        post(json!({"kw":"  DEMO  ","ext":{"referer":"client","request_id":1}}))?,
     ] {
-        request_json(&app, request, 200).await?;
+        let data = request_json(&app, request, 200).await?;
+        assert_eq!(&data["data"]["sources"]["plugin"]["generation"], generation);
+        assert_eq!(data["data"]["sources"]["plugin"]["state"], "cached");
     }
+    let force = post(json!({"kw":"demo","refresh":true,"ext":{"page":2,"referer":"client"}}))?;
+    let refreshed = request_json(&app, force, 200).await?;
+    assert_ne!(
+        &refreshed["data"]["sources"]["plugin"]["generation"],
+        generation
+    );
     let observations = fixture
         .0
         .lock()
@@ -722,13 +735,7 @@ async fn search_get_post_views_and_cache_inputs() -> Result<()> {
         .clone();
     assert_eq!(
         json!(observations),
-        json!([{}, {"page":2}, {"page":2,"refresh":true}])
-    );
-    let health = request_json(&app, Request::get("/api/health").body(Body::empty())?, 200).await?;
-    assert!(
-        health["resources"]["view_cache_hits"]
-            .as_u64()
-            .is_some_and(|n| n > 0)
+        json!([{}, {"page":2,"referer":"client","refresh":true}])
     );
     let warm = request_json(&app, get("")?, 200).await?;
     let refresh = request_json(&app, get("&refresh=true")?, 200).await?;
@@ -923,19 +930,27 @@ async fn validity_http_contract() -> Result<()> {
         200,
     )
     .await?;
-    assert!(
-        ordinary["data"]["merged_by_type"]["baidu"][0]
-            .get("validity")
-            .is_none()
+    assert_eq!(
+        ordinary["data"]["merged_by_type"]["baidu"][0]["validity"],
+        json!({"status":"unknown"})
     );
     let generation = &ordinary["data"]["sources"]["plugin"]["generation"];
-    for (mode, total) in [("all", 1), ("valid_or_unknown", 1), ("valid", 0)] {
+    let mut default_response = None;
+    for (mode, total) in [
+        (None, 1),
+        (Some("all"), 1),
+        (Some("valid_or_unknown"), 1),
+        (Some("valid"), 0),
+    ] {
+        let mut query = "/api/search?kw=demo&res=all".to_owned();
+        let mut params = json!({"kw":"demo","res":"all"});
+        if let Some(mode) = mode {
+            query.push_str(&format!("&validity={mode}"));
+            params["validity"] = json!(mode);
+        }
         for request in [
-            Request::get(format!("/api/search?kw=demo&res=all&validity={mode}"))
-                .body(Body::empty())?,
-            Request::post("/api/search").body(Body::from(
-                json!({"kw":"demo","res":"all","validity":mode}).to_string(),
-            ))?,
+            Request::get(query).body(Body::empty())?,
+            Request::post("/api/search").body(Body::from(params.to_string()))?,
         ] {
             let response = app.clone().oneshot(request).await?;
             assert_eq!(response.status(), StatusCode::OK);
@@ -948,6 +963,9 @@ async fn validity_http_contract() -> Result<()> {
             let data = &body["data"];
             assert_eq!(data["total"], total);
             assert_eq!(&data["sources"]["plugin"]["generation"], generation);
+            if matches!(mode, None | Some("all")) {
+                assert_eq!(default_response.get_or_insert_with(|| data.clone()), data);
+            }
             if total == 0 {
                 assert!(data.get("results").is_none() && data.get("merged_by_type").is_none());
             } else {
@@ -965,6 +983,7 @@ async fn validity_http_contract() -> Result<()> {
     for request in [
         Request::get("/api/search?kw=demo&validity=").body(Body::empty())?,
         Request::get("/api/search?kw=demo&validity=bad").body(Body::empty())?,
+        Request::post("/api/search").body(Body::from(r#"{"kw":"demo","validity":""}"#))?,
         Request::post("/api/search").body(Body::from(r#"{"kw":"demo","validity":null}"#))?,
         Request::post("/api/search").body(Body::from(r#"{"kw":"demo","validity":123}"#))?,
     ] {

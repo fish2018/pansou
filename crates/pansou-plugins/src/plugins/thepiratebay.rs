@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use dom_query::{Document, Selection};
 use encoding_rs::UTF_8;
 use futures_util::{StreamExt, stream};
-use pansou_core::{Link, Record};
+use pansou_core::{Link, Record, title_en};
 use regex::Regex;
 use std::{
     sync::{
@@ -110,13 +110,7 @@ impl ThePirateBay {
     }
 
     async fn run(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
-        let keyword = ctx
-            .ext
-            .get("title_en")
-            .and_then(|value| value.as_str())
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| keyword.trim());
+        let keyword = title_en(&ctx.ext).unwrap_or_else(|| keyword.trim());
         if keyword.is_empty() || matches!(keyword, "." | "..") {
             return Ok(());
         }
@@ -382,7 +376,7 @@ mod tests {
             current: AtomicUsize::new(UNSELECTED),
         };
         let (mut ctx, mut events) = crate::common::test_context(plugin.name())?;
-        Arc::make_mut(&mut ctx.ext).insert("title_en".into(), "Linux".into());
+        Arc::make_mut(&mut ctx.ext).insert("title_en".into(), "  Linux  ".into());
         plugin.search(&ctx, "发行版").await?;
         let first = events.try_recv()?.1.pop().unwrap();
         assert_eq!(first.unique_id, "thepiratebay-100");

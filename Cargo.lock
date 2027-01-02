@@ -1606,7 +1606,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonwebtoken",
- "moka",
  "pansou-core",
  "pansou-net",
  "pansou-plugins",
