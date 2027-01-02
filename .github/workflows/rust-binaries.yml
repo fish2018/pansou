@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pansou-binaries-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   package:
     strategy:
@@ -59,3 +63,43 @@ jobs:
             pansou-*.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
+
+  release:
+    needs: package
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pansou-*
+          merge-multiple: true
+
+      - name: Publish verified binaries to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for platform in linux-amd64 linux-arm64 macos-arm64; do
+            sha256sum -c "pansou-$platform.tar.gz.sha256"
+          done
+          tag="build-${GITHUB_SHA::12}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == "false" ]]; then
+              echo "Release $tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft \
+              --title "PanSou $tag" \
+              --notes '下载对应平台的 .tar.gz 和 .sha256 文件。校验后解压，使用 ENABLED_PLUGINS=quarkres,xkykmovie ./pansou 启动。插件和其他配置见 README。'
+          fi
+          gh release upload "$tag" pansou-*.tar.gz pansou-*.tar.gz.sha256 --clobber
+          gh release edit "$tag" --draft=false --latest

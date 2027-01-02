@@ -100,6 +100,26 @@ docker-compose up -d
 http://localhost:8888
 ```
 
+### 下载后端二进制
+
+选择对应平台的压缩包和 SHA-256 校验文件，下载到同一目录。[全部版本](https://github.com/fish2018/pansou/releases)
+
+| 平台 | 后端程序 | 校验文件 |
+| --- | --- | --- |
+| Linux AMD64 | [pansou-linux-amd64.tar.gz](https://github.com/fish2018/pansou/releases/latest/download/pansou-linux-amd64.tar.gz) | [SHA-256](https://github.com/fish2018/pansou/releases/latest/download/pansou-linux-amd64.tar.gz.sha256) |
+| Linux ARM64 | [pansou-linux-arm64.tar.gz](https://github.com/fish2018/pansou/releases/latest/download/pansou-linux-arm64.tar.gz) | [SHA-256](https://github.com/fish2018/pansou/releases/latest/download/pansou-linux-arm64.tar.gz.sha256) |
+| macOS Apple 芯片 | [pansou-macos-arm64.tar.gz](https://github.com/fish2018/pansou/releases/latest/download/pansou-macos-arm64.tar.gz) | [SHA-256](https://github.com/fish2018/pansou/releases/latest/download/pansou-macos-arm64.tar.gz.sha256) |
+
+以 Linux AMD64 为例，校验通过后解压并启动。直接运行时默认只搜索 TG，按需用 `ENABLED_PLUGINS` 启用插件。
+
+```bash
+shasum -a 256 -c pansou-linux-amd64.tar.gz.sha256
+tar -xzf pansou-linux-amd64.tar.gz
+ENABLED_PLUGINS=quarkres,xkykmovie ./pansou
+```
+
+独立部署前端时，可在前端仓库下载 `dist.zip` 和校验文件。[前端下载与配置](https://github.com/fish2018/pansou-web#独立部署前端)
+
 ### 从源码安装
 
 #### 环境要求
@@ -114,8 +134,6 @@ cargo build --locked --release --bin pansou
 # 启动服务，示例启用两个插件
 ENABLED_PLUGINS=quarkres,xkykmovie ./target/release/pansou
 ```
-
-已经从 [GitHub Actions](https://github.com/fish2018/pansou/actions/workflows/rust-binaries.yml) 下载对应平台二进制包的朋友，解压后直接运行 `./pansou` 即可。
 
 #### 访问服务
 
