@@ -211,17 +211,13 @@ pub trait AsyncPlugin: Send + Sync {
     fn independent_details(&self) -> bool {
         false
     }
-    // Native implementations bump this when their output contract changes.
-    fn cache_version(&self) -> &str {
-        "1"
-    }
-    /// Opaque generation of the permissions and upstream session pinned by this instance.
-    /// Keep it fixed for the instance. Account or permission changes require a fresh
-    /// generation and a replacement instance. Never derive it from credentials.
+    /// Opaque session generation used to check whether an L1 entry or an in-flight
+    /// search is still valid for this instance. Keep it out of the search key.
+    /// Account or permission changes require a new instance and a fresh random value.
     fn cache_scope(&self) -> Option<&[u8; 16]> {
         None
     }
-    /// Share the same account-scoped batch between standalone and combined searches.
+    /// Report this account's progress separately in combined search responses.
     fn independent_session_batch(&self) -> bool {
         false
     }

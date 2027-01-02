@@ -279,9 +279,6 @@ impl AsyncPlugin for Weibo {
     fn name(&self) -> &str {
         MANAGEMENT.name
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     fn cache_scope(&self) -> Option<&[u8; 16]> {
         Some(&self.scope)
     }

@@ -301,6 +301,8 @@ struct Encoded {
 struct Cached {
     snapshot: Arc<Snapshot>,
     weight: u32,
+    // One L1 slot per query. Only the owning session can reuse its contents.
+    session: Option<[u8; 16]>,
 }
 
 // Cumulative timings per batch. The queue sample is for its oldest entry.
@@ -508,16 +510,21 @@ impl Store {
         self.generation.fetch_add(1, Ordering::Relaxed)
     }
     pub async fn get_l1(&self, key: &str) -> Option<Arc<Snapshot>> {
-        let hit = self.l1.get(key).await?;
-        (hit.snapshot.expires_at > now()).then(|| hit.snapshot.clone())
+        self.get_l1_for(key, None).await
     }
-    /// The caller serializes writes for the same key. This path never touches a shard.
-    pub async fn put_l1(&self, key: String, snapshot: Arc<Snapshot>) {
+    pub async fn get_l1_for(&self, key: &str, session: Option<[u8; 16]>) -> Option<Arc<Snapshot>> {
+        let hit = self.l1.get(key).await?;
+        (hit.session == session && hit.snapshot.expires_at > now()).then(|| hit.snapshot.clone())
+    }
+    /// The caller serializes writes for the same key. Session snapshots live only in L1.
+    pub async fn put_session(&self, key: String, session: [u8; 16], snapshot: Arc<Snapshot>) {
         if snapshot.expires_at > now() {
-            let weight = snapshot.weight();
-            self.l1
-                .insert(key, Arc::new(Cached { snapshot, weight }))
-                .await;
+            let cached = Cached {
+                weight: snapshot.weight(),
+                snapshot,
+                session: Some(session),
+            };
+            self.l1.insert(key, Arc::new(cached)).await;
         }
     }
     pub async fn get(&self, key: &str) -> Result<Option<Arc<Snapshot>>> {
@@ -535,6 +542,7 @@ impl Store {
             entry.decode().map(|snapshot| Cached {
                 weight: snapshot.weight(),
                 snapshot: Arc::new(snapshot),
+                session: None,
             })
         })
         .await?;
@@ -635,9 +643,12 @@ impl Store {
         let Some(bytes) = bytes.filter(|_| snapshot.expires_at > now()) else {
             return Ok(Write::Stale);
         };
-        self.l1
-            .insert(key.clone(), Arc::new(Cached { snapshot, weight }))
-            .await;
+        let cached = Cached {
+            snapshot,
+            weight,
+            session: None,
+        };
+        self.l1.insert(key.clone(), Arc::new(cached)).await;
         Ok(self.enqueue(shard, key, version, bytes, slot.clone(), &mut pending))
     }
     fn enqueue(
@@ -1347,6 +1358,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn session_changes_replace_one_l1_entry_without_persisting_it() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = Config {
+            cache: Some(dir.path().to_owned()),
+            cache_shards: 1,
+            ..Config::with_workers(1)
+        };
+        let store = Store::open(&config)?;
+        let key = "plugin-query";
+        let first = [1; 16];
+        let second = [2; 16];
+        for session in [first, second] {
+            let snapshot = Arc::new(Snapshot {
+                generation: store.next_generation(),
+                expires_at: now() + 600,
+                ..Default::default()
+            });
+            store
+                .put_session(key.into(), session, snapshot.clone())
+                .await;
+            assert_eq!(store.get_l1_for(key, Some(session)).await, Some(snapshot));
+            assert!(store.get_l1(key).await.is_none());
+            assert!(store.get(key).await?.is_none());
+        }
+        assert!(store.get_l1_for(key, Some(first)).await.is_none());
+        store.l1.run_pending_tasks().await;
+        assert_eq!(store.l1.entry_count(), 1);
+        store.shutdown().await?;
+
+        let reopened = Store::open(&config)?;
+        assert_eq!(reopened.usage().redb_logical_bytes, 0);
+        assert!(reopened.get_l1_for(key, Some(second)).await.is_none());
+        reopened.shutdown().await
+    }
+
+    #[tokio::test]
     async fn durable_and_ordered() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let config = Config {
@@ -1404,6 +1451,7 @@ mod tests {
         assert!(store.next_generation() > 5);
         assert!(matches!(store.put("k".into(), old).await?, Write::Stale));
         assert_eq!(store.get("k").await?, Some(snapshot));
+        assert!(store.get_l1_for("k", Some([1; 16])).await.is_none());
         assert!(store.get("x").await?.is_none());
         store.shutdown().await
     }

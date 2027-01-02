@@ -145,91 +145,70 @@ impl NormalizedFilter {
     }
 }
 
-// JSON encoding preserves field boundaries and scalar types. serde_json maps sort keys by default.
-pub fn cache_key(
-    source: &str,
-    kw: &str,
-    names: &[String],
-    ext: &Ext,
-) -> Result<String, serde_json::Error> {
-    cache_key_with_rules(
-        source,
-        kw,
-        names.iter().map(|name| (name.as_str(), "1")),
-        ext,
-    )
-}
-
-pub fn cache_key_with_rules<'a>(
-    source: &str,
-    kw: &str,
-    sources: impl Iterator<Item = (&'a str, &'a str)>,
-    ext: &Ext,
-) -> Result<String, serde_json::Error> {
-    cache_key_with_scopes(
-        source,
-        kw,
-        sources.map(|(name, version)| (name, version, None)),
-        ext,
-    )
-}
-
-pub fn cache_key_with_scopes<'a>(
-    source: &str,
-    kw: &str,
-    sources: impl Iterator<Item = (&'a str, &'a str, Option<&'a [u8; 16]>)>,
-    ext: &Ext,
-) -> Result<String, serde_json::Error> {
-    // Keep the existing two-field source tuple for public cache entries.
-    #[derive(Serialize, Eq, Ord, PartialEq, PartialOrd)]
-    #[serde(untagged)]
-    enum Source<'a> {
-        Public(&'a str, &'a str),
-        Scoped(&'a str, &'a str, &'a [u8; 16]),
-    }
-    let mut names: Vec<_> = sources
-        .map(|(name, version, scope)| match scope {
-            Some(scope) => Source::Scoped(name, version, scope),
-            None => Source::Public(name, version),
-        })
+/// Keep the existing Telegram key byte-for-byte so persisted channel snapshots
+/// can still be read after switching plugins to per-source storage.
+pub fn tg_cache_key(kw: &str, channels: &[String]) -> Result<String, serde_json::Error> {
+    let mut names: Vec<_> = channels
+        .iter()
+        .map(|channel| (channel.as_str(), "1"))
         .collect();
     names.sort_unstable();
     names.dedup();
-    // Only query inputs used by this batch split flights and snapshots. Keep
-    // the v2 representation ({} for default plugin searches, null for TG).
-    let shaping = (source == "plugin").then(|| {
-        let mut query = BTreeMap::new();
-        if let Some(title) = title_en(ext)
-            && names.iter().any(|source| {
-                let (Source::Public(name, _) | Source::Scoped(name, _, _)) = source;
-                matches!(*name, "ikantv" | "nyaa" | "thepiratebay")
-            })
-        {
-            query.insert("title_en", title);
-        }
-        query
-    });
     let inputs = (
         "v2",
-        if names
-            .iter()
-            .any(|source| matches!(source, Source::Scoped(..)))
-        {
-            "scoped"
-        } else {
-            "public"
-        },
-        if source == "tg" {
-            "telegram-3"
-        } else {
-            "plugin-2"
-        },
-        source,
+        "public",
+        "telegram-3",
+        "tg",
         kw.trim().to_lowercase(),
         names,
-        shaping,
+        (),
     );
-    Ok(hex::encode(Sha256::digest(serde_json::to_vec(&inputs)?)))
+    let mut hash = Sha256::new();
+    serde_json::to_writer(&mut hash, &inputs)?;
+    Ok(hex::encode(hash.finalize()))
+}
+
+/// Hash the common search term once, even when all plugins are selected.
+pub struct PluginKeys<'a> {
+    keyword: Sha256,
+    english: Option<&'a str>,
+}
+
+impl<'a> PluginKeys<'a> {
+    pub fn new(kw: &str, ext: &'a Ext) -> Self {
+        Self {
+            keyword: Self::term(kw),
+            english: title_en(ext),
+        }
+    }
+
+    // Each UTF-8 field has a fixed-width byte length, including embedded separators.
+    fn field(hash: &mut Sha256, value: &str) {
+        hash.update((value.len() as u64).to_be_bytes());
+        hash.update(value.as_bytes());
+    }
+
+    fn term(value: &str) -> Sha256 {
+        let mut hash = Sha256::new();
+        hash.update(b"plugin");
+        Self::field(&mut hash, &value.trim().to_lowercase());
+        hash
+    }
+
+    pub fn key(&self, name: &str) -> String {
+        // These two plugins replace the search term. ikantv sends both terms.
+        let mut hash = match (name, self.english) {
+            ("nyaa" | "thepiratebay", Some(title)) => Self::term(title),
+            _ => self.keyword.clone(),
+        };
+        Self::field(&mut hash, name);
+        if name == "ikantv"
+            && let Some(title) = self.english
+        {
+            Self::field(&mut hash, title);
+        }
+        hex::encode(hash.finalize())
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

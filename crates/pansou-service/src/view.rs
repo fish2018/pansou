@@ -1,13 +1,51 @@
 use crate::{Progress, Service, Source};
-use pansou_core::{PluginPolicy, SearchRequest, SearchResponse, ValidityMode, snapshot_view};
+use pansou_core::{
+    PluginPolicy, SearchRequest, SearchResponse, SourceStatus, ValidityMode, snapshot_view,
+};
 use std::collections::BTreeMap;
 
 pub struct SearchView {
     pub(super) req: SearchRequest,
     pub(super) plugins: Vec<Source>,
     pub(super) tg: Option<Progress>,
-    pub(super) plugin_progress: Option<Progress>,
+    pub(super) plugin_progress: Vec<Progress>,
     pub(super) supplements: Vec<(String, Progress)>,
+}
+
+// Keep the public "plugin" progress group while borrowing each plugin's own
+// snapshot. A refresh of any member advances the group's generation.
+fn plugin_status(parts: &[Progress]) -> Option<SourceStatus> {
+    let mut status = parts.first()?.status();
+    if parts.len() == 1 {
+        return Some(status);
+    }
+    for part in &parts[1..] {
+        status.generation = status.generation.max(part.snapshot.generation);
+        status.revision += part.snapshot.revision;
+        status.pending += part.pending;
+    }
+    let has = |state| parts.iter().any(|part| part.state == state);
+    status.state = if has("running") {
+        "running"
+    } else if parts.iter().all(|p| p.state == "cached") {
+        "cached"
+    } else if parts
+        .iter()
+        .all(|p| matches!(p.state, "succeeded" | "cached"))
+    {
+        "succeeded"
+    } else if parts.iter().any(|p| !p.snapshot.records.is_empty()) {
+        "partial"
+    } else if has("budget_exhausted") {
+        "budget_exhausted"
+    } else if has("timed_out") {
+        "timed_out"
+    } else if parts.iter().all(|p| p.state == "overloaded") {
+        "overloaded"
+    } else {
+        "failed"
+    };
+    Some(status)
 }
 
 impl SearchView {
@@ -34,10 +72,11 @@ impl SearchView {
             })
             .collect();
         let mut sources = BTreeMap::new();
-        for (kind, progress) in [("tg", &tg), ("plugin", &plugin_progress)] {
-            if let Some(progress) = progress {
-                sources.insert(kind.to_owned(), progress.status());
-            }
+        if let Some(progress) = &tg {
+            sources.insert("tg".to_owned(), progress.status());
+        }
+        if let Some(status) = plugin_status(&plugin_progress) {
+            sources.insert("plugin".to_owned(), status);
         }
         for (name, progress) in &supplements {
             sources.insert(name.clone(), progress.status());

@@ -286,9 +286,6 @@ impl AsyncPlugin for Qqpd {
     fn name(&self) -> &str {
         MANAGEMENT.name
     }
-    fn cache_version(&self) -> &str {
-        "3"
-    }
     fn cache_scope(&self) -> Option<&[u8; 16]> {
         Some(&self.scope)
     }

@@ -194,9 +194,6 @@ impl AsyncPlugin for IkanTv {
     fn name(&self) -> &str {
         "ikantv"
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
         Self::run(ctx, keyword, ENDPOINT).await
     }

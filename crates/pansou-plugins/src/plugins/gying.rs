@@ -473,9 +473,6 @@ impl AsyncPlugin for Gying {
     fn retain_on_empty_refresh(&self) -> bool {
         true
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     fn cache_scope(&self) -> Option<&[u8; 16]> {
         Some(&self.scope)
     }

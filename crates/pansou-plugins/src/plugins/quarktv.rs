@@ -291,9 +291,6 @@ impl AsyncPlugin for QuarkTv {
     fn name(&self) -> &str {
         "quarktv"
     }
-    fn cache_version(&self) -> &str {
-        "3"
-    }
     fn priority(&self) -> u8 {
         2
     }

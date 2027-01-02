@@ -164,7 +164,6 @@ impl Options {
 pub struct HtmlPlugin {
     source: &'static HtmlSource,
     rule: Arc<Rule>,
-    version: Arc<str>,
     pub(crate) base: Url,
 }
 
@@ -378,7 +377,6 @@ impl HtmlPlugin {
         }
         Ok(Self {
             source,
-            version: super::sha256_hex(raw).into(),
             rule: Arc::new(rule),
             base,
         })
@@ -721,9 +719,6 @@ impl AsyncPlugin for HtmlPlugin {
     }
     fn independent_details(&self) -> bool {
         self.rule.parse_error == "keep_verified_details"
-    }
-    fn cache_version(&self) -> &str {
-        &self.version
     }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
         tokio::select! {

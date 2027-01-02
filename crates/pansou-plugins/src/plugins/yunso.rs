@@ -311,9 +311,6 @@ impl AsyncPlugin for Yunso {
     fn name(&self) -> &str {
         "yunso"
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     fn independent_details(&self) -> bool {
         true
     }

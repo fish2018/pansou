@@ -280,9 +280,9 @@ async fn evicted_l1_cannot_roll_a_pending_revision_back_to_disk() -> Result<()> 
 async fn shard_benchmark() -> Result<()> {
     let keys = (0..256)
         .map(|id| {
-            pansou_core::cache_key("plugin", &format!("query-{id}"), &[], &Default::default())
+            pansou_core::PluginKeys::new(&format!("query-{id}"), &Default::default()).key("fixture")
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     for round in 0..3 {
         for count in [1, 2, 4, 8].into_iter().cycle().skip(round).take(4) {
             let dir = tempfile::tempdir()?;
@@ -389,9 +389,9 @@ async fn shard_benchmark() -> Result<()> {
 async fn sustained_shard_benchmark() -> Result<()> {
     let keys = (0..256)
         .map(|id| {
-            pansou_core::cache_key("plugin", &format!("query-{id}"), &[], &Default::default())
+            pansou_core::PluginKeys::new(&format!("query-{id}"), &Default::default()).key("fixture")
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     for round in 0..3 {
         for count in [1, 2, 4, 8].into_iter().cycle().skip(round).take(4) {
             let dir = tempfile::tempdir()?;

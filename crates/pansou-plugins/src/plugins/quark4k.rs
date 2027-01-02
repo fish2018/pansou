@@ -197,10 +197,6 @@ impl AsyncPlugin for Forum {
         self.id
     }
 
-    fn cache_version(&self) -> &str {
-        "2"
-    }
-
     fn skip_service_filter(&self) -> bool {
         true
     }

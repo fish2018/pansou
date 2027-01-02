@@ -145,13 +145,13 @@ curl -X POST http://localhost:8888/api/auth/logout
 | src | string | `all` 同时搜索，`tg` 只查频道，`plugin` 只查插件 |
 | res | string | `merged_by_type` 按盘合并，别名 `merge`。`results` 返回记录，`all` 同时返回两种视图 |
 | channels | string[] | 空时用默认频道，最多 512 项，使用频道名 |
-| plugins | string[] | 空时使用全部可用插件，指定时与已启用插件取交集，忽略大小写 |
+| plugins | string[] | 空时使用全部可用插件，指定时与已启用插件取交集，忽略大小写。单搜和合搜可复用同一插件的快照及在途任务 |
 | cloud_types | string[] | 空时全部。只限制 merged_by_type，原始记录仍可能含其他盘型 |
 | filter | object | include、exclude 均为 string[]。忽略大小写的子串匹配。包含项任一命中即可，排除项任一命中即剔除。合并视图匹配 note，记录视图匹配标题和非空作品名 |
 | refresh | boolean | false。true 请求重新采集，追更用 false |
 | tags | boolean | false。true 请求链接级标签，GET 使用小写 true 或 false。多标签筛选在客户端执行 |
 | validity | string | 默认 `all`，保留全部链接并附带已有状态。`valid_or_unknown` 排除 invalid，`valid` 仅保留 valid。空串、null 或其他值报 400 |
-| ext | object | 默认空对象。选中 ikantv、nyaa 或 thepiratebay 时，`title_en` 去掉首尾空白后为非空字符串才参与该批次的查询和缓存键。仅修改 `referer`、`page` 或请求 ID 时复用缓存 |
+| ext | object | 默认空对象。`title_en` 取去掉首尾空白后的非空字符串。nyaa、thepiratebay 用它替换关键词，ikantv 把它作为额外条件，其余插件按原词查询。仅修改 `referer`、`page` 或请求 ID 时复用缓存 |
 | conc | integer | 兼容字段，当前并发由服务端调度，可省略 |
 
 **POST请求示例**
@@ -257,8 +257,10 @@ curl -G http://localhost:8888/api/search \
 - `merged_by_type` 按盘型映射到链接数组。链接必有字符串 url、password、note、source 和对象 validity。来源为 `tg:频道`、`plugin:插件` 或 `unknown`。可选日期字符串 datetime、字符串数组 images 和 tags、磁力对象 activity。
 - `results[]` 有字符串 message_id、unique_id、channel、title、content，可选 datetime、images 和来源原始 tags。`links[]` 必有字符串 type、url、password 和对象 validity，可选 datetime、work_title 和 tags。一帖多作品优先展示链接自己的 work_title。
 - 每次搜索都读取内存中已有的链接状态。缺少有效观测时，`validity.status` 为 `unknown`。搜索响应使用 `Cache-Control: private, no-store`。
-- `sources` 按 tg、plugin 或独立来源映射进度。公共插件和账号插件合搜时，`plugin` 表示公共插件，各账号插件按插件 ID 单独报告进度。单搜一个账号插件时读取 `plugin`。generation 为批次号，revision 为修订号，pending 为待完成数。state 常见值有 running、cached、succeeded、partial、timed_out、failed、overloaded、unreachable。snapshot_revision 和 pending_sources 分别是 revision 和 pending 之和。
-- 带缺失项的快照从缓存读出后仍显示 `partial`。客户端根据 `pending_sources` 判断是否还有待完成任务。更改 `validity`、`tags`、`res` 或筛选条件时，服务可复用来源快照并按新条件组装响应。[缓存键与复用矩阵](系统开发设计文档.md#42-缓存键与复用矩阵)
+- `sources` 中的 `tg` 表示频道批次，`plugin` 汇总插件进度。公共插件和账号插件合搜时，`plugin` 汇总公共插件，各账号插件按 ID 单独报告进度。单搜一个账号插件时读取 `plugin`。
+- `generation` 为批次号，`revision` 为修订号，`pending` 为待完成数。合搜可能复用不同批次的插件快照，`plugin` 取最大的 `generation`，分别累加 `revision` 和 `pending`。`snapshot_revision` 和 `pending_sources` 分别是所有进度项的修订号与待完成数之和。
+- `state` 为 `running` 时仍有任务运行，全部正常命中时为 `cached`，正常完成时为 `succeeded`。部分失败、命中含缺失项的缓存或合并插件快照时超出结果预算，都可能显示 `partial`。其他常见状态有 `timed_out`、`failed`、`budget_exhausted`、`overloaded`、`unreachable`。用 `pending_sources` 判断是否还有任务待完成。
+- 合搜命中有效记录时可复用其他插件的空结果或失败标记。单搜、全空查询和 `refresh=true` 可重试。更改 `validity`、`tags`、`res` 或筛选条件时，服务可复用来源快照并按新条件组装响应。[缓存键与复用矩阵](系统开发设计文档.md#42-缓存键与复用矩阵)
 - 可并发发起 tg 和 all，先展示快照，避免迟到的 tg 覆盖完整结果。仍有任务时可间隔约 2 秒按原参数追更，限制次数，切换关键词时取消旧请求。按快照替换结果，避免重复累加。
 
 ### 盘型与媒体标签
@@ -454,7 +456,7 @@ curl http://localhost:8888/api/health
 | `tokio_worker_threads` | Tokio 运行时实际工作线程数。自动选择时取可用 CPU 并行度，最多 16 个 |
 | `http.max_connections` / `http.listen_backlog` | Rust 服务已接入连接数上限和申请的监听队列长度。Linux 实际队列长度还受 `net.core.somaxconn` 限制 |
 | `http.read_timeout_seconds` / `http.write_timeout_seconds` / `http.idle_timeout_seconds` | Rust 服务生效的读、写和空闲连接超时，单位为秒 |
-| `active_batches` / `budget.max_batches` | 当前占用的快照名额和上限。同键查询可共享一个批次。名额用尽时，同一请求新建的多个批次可共用已取得的名额和字节上限 |
+| `active_batches` / `budget.max_batches` | 当前占用的快照名额和上限。同键查询可共享在途任务，多个待采集插件可同批调度。名额用尽时，同一请求新建的多个批次可共用已取得的名额和字节上限 |
 | `admission_waiters` / `admission_max_waiters` / `admission_wait_ms` | 当前等待批次准入的数量、等待名额上限（默认 128）和等待时长上限（默认 150 毫秒）。0 毫秒表示额度耗尽时立即拒绝 |
 | `source_concurrency` / `plugin_adaptive` | 全实例的来源任务并发上限，以及插件自适应并发的开关、限制和调整记录 |
 | `outbound_limit` / `outbound_per_host` | 全局和单主机的出站并发上限。所有 TG 批次共享与单主机上限等量的频道派发名额 |
@@ -463,11 +465,11 @@ curl http://localhost:8888/api/health
 | `cache` / `check_disk` | 搜索和验链的持久化状态。看 `shard_count`、`queue_bytes` 和累计 `dropped_writes`。验链磁盘缓存关闭或不可用时 `check_disk` 为 null |
 | `check_cache_weight` / `proxy_clients` | 验链缓存权重和当前缓存的代理客户端数，客户端上限见 `budget.proxy_clients` |
 
-部分来源过载时，响应中对应的 `state` 为 `overloaded`。全部活跃分支过载时，搜索返回 HTTP 503，日志记录 `search capacity exhausted`。连续采样 `active_batches`、`admission_waiters` 和 `outbound_active`，分别与批次、等待和出站上限对照。若连接在收到 HTTP 响应前超时，检查代理与后端监听队列、进程文件描述符余量。累计计数在服务重启后重新开始。[资源预算与容量规划](系统开发设计文档.md#10-部署参数与容量规划)
+某个分支整体过载时，对应的 `state` 为 `overloaded`。插件中有部分过载、部分命中时，汇总状态可显示 `partial`。全部活跃分支过载时，搜索返回 HTTP 503，日志记录 `search capacity exhausted`。连续采样 `active_batches`、`admission_waiters` 和 `outbound_active`，分别与批次、等待和出站上限对照。若连接在收到 HTTP 响应前超时，检查代理与后端监听队列、进程文件描述符余量。累计计数在服务重启后重新开始。[资源预算与容量规划](系统开发设计文档.md#10-部署参数与容量规划)
 
 ## 账号管理
 
-启用插件搜索后，`ENABLED_PLUGINS` 决定加载哪些账号插件。根据 `/api/health` 返回的列表选择管理接口。关闭认证时可直接调用，开启认证时任何已登录的 PanSou 用户均可调用。上游会话由同一实例的用户共享，配置有效会话后对应插件才能参与搜索。管理响应使用 `Cache-Control: no-store`。
+启用插件搜索后，`ENABLED_PLUGINS` 决定加载哪些账号插件。根据 `/api/health` 返回的列表选择管理接口。关闭认证时可直接调用，开启认证时任何已登录的 PanSou 用户均可调用。上游会话由同一实例的用户共享，配置有效会话后对应插件才能参与搜索。账号搜索结果只在内存缓存，切换会话后重新采集并覆盖同键快照。管理响应使用 `Cache-Control: no-store`。
 
 ### 通用会话接口
 

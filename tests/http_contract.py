@@ -491,6 +491,7 @@ def search_concurrency_cases(go, rust):
     seen = []
     peak = 0
     gate = threading.Condition()
+    wait_for_pair = True
 
     class Proxy(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -513,8 +514,9 @@ def search_concurrency_cases(go, rust):
                     active += 1
                     seen.append(target.hostname)
                     peak = max(peak, active)
-                    gate.notify_all()
-                    gate.wait_for(lambda: len(seen) == 2, timeout=0.5)
+                    if wait_for_pair:
+                        gate.notify_all()
+                        gate.wait_for(lambda: len(seen) == 2, timeout=0.5)
                     active -= 1
             body = data.encode()
             self.send_response(200)
@@ -525,6 +527,21 @@ def search_concurrency_cases(go, rust):
 
         def log_message(self, *_args):
             pass
+
+    def check_cache(port, plugins, listings, **options):
+        with gate:
+            seen.clear()
+        body = json.dumps(dict(kw="仙逆", src="plugin", res="results", plugins=plugins, **options))
+        code, _, response = request(port, "POST", "/api/search", body, {"Content-Type": "application/json"})
+        data = response["data"]
+        titles = {row["unique_id"].partition("-")[0]: row["title"] for row in data.get("results", [])}
+        name = f"Rust plugin cache {plugins} {options}"
+        compare(name, (code, data["total"], sorted(titles)), (200, len(plugins), sorted(plugins)))
+        with gate:
+            compare(f"{name} upstream listings", seen, listings)
+        if not listings:
+            compare(f"{name} state", data["sources"]["plugin"]["state"], "cached")
+        return titles
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as proxy:
         worker = threading.Thread(target=proxy.serve_forever)
@@ -552,6 +569,21 @@ def search_concurrency_cases(go, rust):
                         compare(f"{label} concurrency {concurrency}/{outbound}/{conc}",
                                 (code, data["data"]["total"], sorted(seen), peak),
                                 (200, 2, ["kkv.q-23.cn", "www.1lou.me"], expected))
+            wait_for_pair = False
+            both = ["kkv", "lou1"]
+            with tempfile.TemporaryDirectory() as cache:
+                options = {**env, "CACHE_ENABLED": "true", "CACHE_PATH": cache}
+                with server(rust, options) as port:
+                    check_cache(port, ["kkv"], ["kkv.q-23.cn"])
+                    check_cache(port, both, ["www.1lou.me"])
+                    check_cache(port, ["lou1"], [])
+                    check_cache(port, ["lou1", "kkv"], [], ext={"title_en": "Other", "request_id": 1})
+                    kkv["detail"] = kkv["detail"].replace("合集", "补档")
+                    check_cache(port, ["kkv"], ["kkv.q-23.cn"], refresh=True)
+                    combined = check_cache(port, both, [])
+                    compare("Rust combined search uses refreshed KKV", combined["kkv"], "仙逆 & 补档")
+                with server(rust, options) as port:
+                    compare("Rust restored plugin results", check_cache(port, both, []), combined)
         finally:
             proxy.shutdown()
             worker.join()

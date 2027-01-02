@@ -206,9 +206,6 @@ impl AsyncPlugin for Aipan {
     fn priority(&self) -> u8 {
         2
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     fn skip_service_filter(&self) -> bool {
         true
     }

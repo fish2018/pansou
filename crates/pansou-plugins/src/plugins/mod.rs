@@ -108,10 +108,6 @@ impl Vod {
 
 #[async_trait]
 impl AsyncPlugin for Vod {
-    fn cache_version(&self) -> &str {
-        "2"
-    }
-
     fn name(&self) -> &str {
         self.site().name
     }
@@ -152,9 +148,6 @@ impl AsyncPlugin for Woog {
     fn independent_details(&self) -> bool {
         true
     }
-    fn cache_version(&self) -> &str {
-        "3"
-    }
     async fn search(&self, ctx: &SearchContext, keyword: &str) -> Result<(), PluginError> {
         match self {
             Self::Ouge => ouge::SOURCE.search(ctx, keyword).await,
@@ -167,7 +160,7 @@ pub const HTML_RULES: [&str; 9] = [
     "clxiong", "duoduo", "dyyjpro", "5266ys", "dygang", "jutoushe", "kkv", "leso", "xb6v",
 ];
 
-/// Original rule bytes used for both default compilation and cache versioning.
+/// Embedded rule used when compiling this source with its default settings.
 pub fn builtin_rule(name: &str) -> Option<&'static str> {
     html_source(name).map(|source| source.rule)
 }

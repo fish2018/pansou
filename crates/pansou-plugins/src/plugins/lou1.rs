@@ -328,9 +328,6 @@ impl AsyncPlugin for Lou1 {
     fn name(&self) -> &str {
         "lou1"
     }
-    fn cache_version(&self) -> &str {
-        "2"
-    }
     fn priority(&self) -> u8 {
         1
     }
